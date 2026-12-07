@@ -91,7 +91,7 @@ See the [Python package README](physure-python/README.md) for the full API.
 
 ```toml
 [dependencies]
-physure = "0.4"
+physure = "0.5"
 ```
 
 The crate is pure Rust with no FFI dependencies — it's the same engine that backs the Python
