@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+**Tags:** `v0.5.0`, `core-v0.5.0`, `java-v0.5.0`, `wasm-v0.5.0`
+
+**Upgrading from 0.4.x.** Where 0.4.x still answered a question whose answer depended on a name that had no value, a unit that did not match, a kind of temperature or an uncertainty that the operation did not keep, 0.5.0 raises an error that names the fix, or keeps what it used to lose. What to change in code written against 0.4.x (each is described below):
+
+PHS programs (everywhere PHS runs: `phs`, `phs eval` and MCP, the language server, Python's `PhsInterpreter`, Java and WebAssembly `evaluate`):
+
+- A name with no value is the error `` `x` has no value ``, not its own text: write `deriv("x^2", "x")`, not `deriv("x^2", x)`. A format word (`: base`, `: .2f`) is read as text, and a spec that is not one is refused.
+- A program cannot bind a statement word, a literal, a core function (`sec`, `csc`, `cot` and `erf` are core functions now) or a function of a module it imports. A host or a plugin cannot install a function under a reserved name: `register_fn` returns `Result` (an API change for embedders).
+- `max`, `min`, a vector, `linspace` and `round` refuse values of different dimensions, and a vector holds one dimension wherever it is built (`PhsValue::vector_checked` is new public API).
+- A temperature point and a temperature interval do not compare, and a point does not convert to an interval unit: `20 degC => delta_degC` is an error, write the difference of two points (`T2 - T1`). `mixed-extremum` of `phs check` is an error, not a warning.
+
+Python:
+
+- `float(q)`, `int(q)` and `np.asarray(q, dtype=float)` of a quantity with a unit or an uncertainty warn (`UnitStrippedWarning`) and return the value in the coherent unit, so `float(Q_(100, 'cm'))` is `1.0`; to take the number on purpose write `q.to('m').magnitude`. `np.asarray(q)` is an object array that keeps the quantity.
+- `==` and `hash` are equality of the coherent value (`Q_(100, 'percent') == 1`, and `== 100` is now `False`); `round` ties away from zero, as the core does; `np.concatenate` of uncertain quantities and an array read in a covariance store it does not belong to raise `TypeError` where they used to give an uncertainty of `0.0`.
+
+Embedders of the Rust core: the `interval` flag of the catalog, `UnitRegistry::exact_conversion` and `Quantity::trunc` are new; a `.conf` line that restates `delta_celsius` or `delta_fahrenheit` without the `interval` flag is reported as a problem and the shipped definition stays (the text of a unit system is refused).
+
 ### Added
 - **`np.dot`, `np.cross` and `@` of two quantities** (commit `f0a6433`) run `Quantity.dot` and `Quantity.cross`, with the unit and the uncertainty; they raised `TypeError`. An `out` array, an axis option or a plain-array operand still raise, and `@` takes 1-D and 2-D quantities only (NumPy's `@` refuses scalars and broadcasts stacks of matrices, which `dot` does not).
 - **`UnitRegistry.exact_conversion` in the core and in Python** (commit `fc8d991`). The affine plan of `conversion` before its rounding, as exact rationals written as `Fraction` reads them (`("5/9", "45967/180")` from degF to K), `None` for a level or a scale known only as a double. The rounded plan gives `293.15000000000003 K` for `68 degF`; Python's `==`, `hash` and `float` read the exact one.
