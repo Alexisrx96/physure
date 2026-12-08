@@ -98,8 +98,9 @@ developer *as* the specification: it shows its work.
 
 ## Language tour
 
-- **Units are load-bearing, not decorative.** `5 m + 2 kg` and `5 pound + 2 kg` are compile-time
-  errors; every arithmetic operation checks and carries dimensions.
+- **Units are load-bearing, not decorative.** `5 m + 2 kg` is an error, and `phs check` finds it
+  without running the script; `5 lb + 2 kg => kg` is `4.26796185 kg`. Every arithmetic operation
+  checks and carries dimensions.
 - **Conversions and formatting are part of the expression.** `F => nN` converts on the spot;
   `F: .3e` sets the digits, `F: base` quotes the measurement in the units it is built from
   (`2 kΩ: base` is `2000 A^-2 * kg * m^2 * s^-3`), and `F: frac` / `F: ifrac` write it as a
@@ -165,7 +166,8 @@ that turns the sandbox off; `phs <script.phs>` is the unrestricted way to run a 
   "results": [
     { "line": 2, "kind": "quantity", "text": "19.62 ± 0.04 m * s^-1",
       "value": 19.62, "uncertainty": 0.04, "unit": "m * s^-1", "dimension": "L·T⁻¹" } ],
-  "diagnostics": [ { "line": 5, "severity": "error", "code": "dimension-mismatch", "message": "..." } ] }
+  "diagnostics": [ { "line": 5, "severity": "error", "code": "dimension-mismatch", "message": "..." } ],
+  "seed": { "source": "setting", "value": 0 } }
 ```
 
 - `results` has one item per statement that has a value (`name` for an assignment). `kind` is `quantity`,
@@ -180,6 +182,8 @@ that turns the sandbox off; `phs <script.phs>` is the unrestricted way to run a 
   ends the process with a `limit` report if the deadline is not honoured.
 - `phs unit <symbol>` prints `{unit, dimension, kind, linear, alias, simplified}`, or `{"error": ...}` and exit 1.
 - `phs check -` reads the program from stdin, like `phs eval -`.
+- `seed` says which seed the Monte Carlo draws used and where it came from (`--seed`, or the
+  `[Settings] monte_carlo_seed` of the catalog in force).
 
 ### As an MCP server
 
@@ -212,19 +216,33 @@ or a Slack message.
 
 ## CLI reference
 
+`phs --help` prints the full list; this is it as of 0.5.0, plus the subcommands it shows only
+as examples:
+
 ```
 USAGE:
     phs <script.phs> [OPTIONS]
     phs --repl
-    phs transpile <script.phs> [--target <rust|python|java>] [--output <file>]
-    phs check <script.phs>... [--json]
+    phs transpile <script.phs> [--target <rust|python|java|js|ts>] [--output <file>]
+    phs export <script.phs> --fn <name> [--native] [-o <dir>]
+    phs debug <script.phs> [--break-fn name] [--break N[:cond]]
+    phs pack [dir|manifest]  [-o <bundle.phspkg>] [--allow-execution]
+    phs serve [dir|file]     [--port 8080] [--host 127.0.0.1] [--token <secret>]
+    phs doc [--save]         Markdown language guide (PHYSURE_LANGUAGE_GUIDE.md)
+    phs upgrade [--nightly]
+    phs conf [status] | show [KEY] | diff [A] [B] | freeze | verify [FILE] | update | seal | history
+    phs check <script.phs|->... [--json]
+    phs eval <script.phs|-> [--seed N] [--timeout-ms N]
+    phs unit <symbol>
+    phs mcp
     phs register-protocol
     phs new-plugin <name> [--lang <rust|python|both>] [--dir <path>]
 
 FLAGS & OPTIONS:
     -h, --help               Print help information
+    -V, --version            Print version and build commit
     -r, --repl               Start interactive PHS REPL environment
-    -t, --target <lang>      Transpile target: rust, python, java (default: rust)
+    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: rust)
     -o, --output <file>      Specify output file path (e.g. out.py, Main.java)
     --tui                    Launch terminal UI dashboard mode
     --web                    Launch local web visualizer server
