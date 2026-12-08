@@ -21,8 +21,8 @@
 
 This is the **Python package**. physure also ships as a standalone CLI/DSL that needs no Python
 ([PHS](https://github.com/Alexisrx96/physure/blob/main/physure-cli/README.md)), a pure Rust
-crate, and JVM bindings on Maven Central — see the
-[project README](https://github.com/Alexisrx96/physure#readme) for all four and
+crate, JVM bindings on Maven Central and WebAssembly bindings on npm — see the
+[project README](https://github.com/Alexisrx96/physure#readme) for all five and
 [INSTALL.md](https://github.com/Alexisrx96/physure/blob/main/INSTALL.md) for every install path.
 
 ## Why physure?
@@ -30,9 +30,8 @@ crate, and JVM bindings on Maven Central — see the
 Most unit libraries make you choose between correctness and speed. **physure** *(physics + measure)* refuses the trade-off:
 
 - **Correlated uncertainty propagation.** Full sparse-covariance tracking between quantities (GUM-style), not just independent error bars. If `x` and `y` share history, `x - y` knows it.
-- **Native-speed dimensional analysis.** Unit arithmetic runs in Rust (~50 ns per operation) with rational exponents — no floating-point drift in dimensions, zero-copy buffer FFI to NumPy.
-- **ML-ready.** `Quantity` wraps NumPy, PyTorch, and JAX arrays. Under `@physure.jit`, units are validated at trace time and *evaporate* at runtime: ~1.17× vs. raw compiled PyTorch.
-- **Static unit checking.** A mypy plugin narrows `Q_(3, "m/s")` to `Quantity[..., Literal["m/s"]]`, so unit mismatches can fail before your code even runs.
+- **Native-speed dimensional analysis.** Unit arithmetic runs in Rust (about 170 ns per multiply or divide, measured on 0.3.0) with rational exponents — no floating-point drift in dimensions, zero-copy buffer FFI to NumPy.
+- **ML-ready.** `Quantity` wraps NumPy, PyTorch, and JAX arrays. Under `@physure.jit`, units are validated at trace time and *evaporate* at runtime: the baked kernel works on raw numbers.
 - **Zero runtime dependencies.** `pip install physure` pulls in nothing else. NumPy/PyTorch/JAX/pandas support activates automatically when those packages are present.
 
 ## Quick start
@@ -48,7 +47,7 @@ print((d / t).to("m/s"))    # 1.3888888888888888 m/s
 g = Q_(9.8, "m/s^2", uncertainty=0.02)
 m = Q_(2.5, "kg", uncertainty=0.001)
 E = m * g * Q_(12, "m")
-print(E.to("J"))            # (294.0 ± 0.61) J
+print(E.to("J"))            # (294.0 ± 0.6114...) J
 ```
 
 Or straight from the command line — physure ships a unit-aware calculator and REPL:
@@ -71,32 +70,38 @@ from physure import Q_, jit
 def kinetic_energy(mass, velocity):
     return 0.5 * mass * velocity**2
 
-kinetic_energy(Q_(10.0, "kg"), Q_(5.0, "m/s"))   # 125.0 kg·m²/s²
-kinetic_energy(Q_(1.0, "m"), Q_(1.0, "s"))       # raises at trace time: incompatible units
+kinetic_energy(Q_(10.0, "kg"), Q_(5.0, "m/s"))   # 125.0 J
+
+@jit
+def energy(m, v, g, h):
+    return 0.5 * m * v**2 + m * g * h
+
+energy(Q_(10.0, "kg"), Q_(5.0, "m/s"), Q_(9.81, "m/s^2"), Q_(2.0, "s"))
+# raises DimensionalError at trace time: Incompatible units
 ```
 
 Works with plain floats, NumPy arrays, PyTorch tensors (via `__torch_dispatch__` + `torch.compile`), and JAX (`jax.jit`).
 
 ### Uncertainty done properly
 
-Choose the propagation mode globally or per-block:
+Choose the propagation mode per block (a project sets its default with `[Settings] propagation_mode` in `physure.conf`):
 
 ```python
 import physure
 
-physure.propagation_mode("uncorrelated")   # independent errors (default: correlated)
-
-with physure.uncertainty_mode("uncorrelated"):
-    ...                                    # scoped override
+with physure.propagation_mode("uncorrelated"):
+    ...   # independent errors inside this block (default: correlated)
 ```
 
 Backends include Gaussian (first-order), Monte Carlo, and Unscented Transform. Covariance lives in a sparse Rust store, so large lineages stay fast and memory stays flat.
 
 The default is correlated because the alternative is quietly wrong: with independent errors `x - x` reports `σ·√2` instead of zero, which looks plausible enough to publish. `[Settings] propagation_mode` in `physure.conf` sets it for a project, and both the core and PHS read it, so they cannot disagree.
 
+One limit to know: correlation is tracked through arithmetic between quantities, but a unary function (`-x`, `sqrt(x)`), a reduction (`np.mean`) or the indexing of an uncertain array starts a new source today, so `-x + x` is not exactly zero. It is tracked in the [Roadmap](https://github.com/Alexisrx96/physure/blob/main/docs/ROADMAP.md).
+
 ### Batteries included, loaded lazily
 
-Pandas ExtensionArray, pydantic validation, SymPy symbolic quantities, unit-aware `torch.nn` layers, and Arrow IPC serialization each activate only when you use them. Cold import stays around **20 ms**.
+Pandas ExtensionArray, pydantic validation, SymPy symbolic quantities, unit-aware `torch.nn` layers, and Arrow IPC serialization each activate only when you use them. Cold import takes a few milliseconds.
 
 ## How it compares
 
@@ -106,7 +111,6 @@ Pandas ExtensionArray, pydantic validation, SymPy symbolic quantities, unit-awar
 | Built-in uncertainty propagation | ✅ | via `uncertainties` | limited | — |
 | Rust-accelerated core | ✅ | — | — | — |
 | `torch.compile` / `jax.jit` compatible | ✅ | — | — | — |
-| Static unit checking (mypy) | ✅ | — | — | — |
 | Standalone CLI/DSL, no Python required | ✅ | — | — | — |
 | Runtime dependencies | none | none | astropy stack | numpy |
 | Ecosystem maturity | new | ✅ mature | ✅ mature | mature |
@@ -144,8 +148,8 @@ git clone https://github.com/Alexisrx96/physure
 cd physure
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust, if needed
 cd physure-python
-maturin develop --release
-uv sync --group dev
+uv sync --all-extras --dev
+uv run maturin develop --release
 ```
 
 ## Architecture
@@ -166,7 +170,7 @@ physure/                     # Cargo workspace root
         └── nn/              # unit-aware neural network layers
 ```
 
-The rule: **physure-core is the single source of truth**. All math lives in Rust; Python is a thin, zero-copy translation layer.
+The rule: **physure-core is the single source of truth**. Units, dimensions, conversion and scalar uncertainty provenance live in Rust; Python delegates to it. A few array paths still compute in Python (rounding of arrays, element-wise functions of uncertain arrays): they are listed in the [Roadmap](https://github.com/Alexisrx96/physure/blob/main/docs/ROADMAP.md).
 
 ## Documentation
 
@@ -176,7 +180,7 @@ The rule: **physure-core is the single source of truth**. All math lives in Rust
 
 ## Contributing
 
-Issues and PRs are welcome. The quality bar is enforced in CI: ruff clean, tests green on Python 3.11–3.14 with ≥ 80 % coverage, and zero new SonarQube violations. See [CLAUDE.md](https://github.com/Alexisrx96/physure/blob/main/CLAUDE.md) for the full development guide.
+Issues and PRs are welcome. CI requires ruff clean and tests green on Python 3.11–3.14; coverage ≥ 80 % and a green SonarQube gate (no new violations) are checked locally with `make sonar`. See [CONTRIBUTING.md](https://github.com/Alexisrx96/physure/blob/main/CONTRIBUTING.md) for the full development guide.
 
 ## License
 
