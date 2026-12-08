@@ -1,7 +1,7 @@
 # Contributing to Physure
 
 Thanks for being here. Physure is a physical-quantity engine: units, dimensions and
-uncertainty, with a Rust core and Python, Java and PHS front ends. This file is what you
+uncertainty, with a Rust core and Python, Java, WebAssembly and PHS front ends. This file is what you
 need to build it, test it, and get a change merged.
 
 Questions, proposals and "is this in scope?" are welcome as issues before any code. A
@@ -20,7 +20,7 @@ Python package). The names do not all match their directories, which trips peopl
 | `physure-script/` | PhysureScript: pest grammar, interpreter, transpilers | crate `physure-script` |
 | `physure-cli/` | The `phs` binary | crate `physure-cli` |
 | `physure-python/` | The Python package and the PyO3 bindings | `physure` on PyPI |
-| `physure-java/` | The Java classes and the JNI bridge | Maven |
+| `physure-java/` | The Java classes and the JNI bridge | **`io.github.alexisrx96:physure`** on Maven Central |
 | `physure-lsp/` | The language server for PHS | crate `physure-lsp` |
 | `physure-wasm/` | The `wasm-bindgen` bindings for JS/TS | npm package **`physure`** |
 
@@ -31,12 +31,14 @@ do not "fix" it.
 Inside `physure-python/physure/`:
 
 ```
-application/    factories (Q_), context (ContextVar), startup (.conf -> UnitSystem), IO
-domain/         Quantity, Dimension, CompoundUnit, UnitSystem, Uncertainty, notation, symbolic
-core/           BackendManager dispatcher, protocols, formatting
-backends/       per-backend ops (numpy, torch, jax)
+application/    factories (Q_), context (ContextVar), startup (.conf -> UnitSystem), IO, jit
+domain/         measurement/ (Quantity, Dimension, CompoundUnit, UnitSystem, uncertainty
+                models, conversion plans) and symbolic/ (SymPy-backed)
+core/           BackendManager dispatcher, protocols, the unit registry, formatting
+backends/       per-backend ops (numpy, torch, jax, pure Python, core)
 _jit/           tracing and kernel baking
-infrastructure/ the .conf files defining SI and Imperial
+infrastructure/ small per-system .conf files (international, imperial, currency); the base
+                catalog is physure-core/src/units/physure.conf, embedded in the extension
 ext/, nn/       optional integrations, unit-aware torch layers
 ```
 
@@ -59,7 +61,8 @@ cargo build --release --bin phs          # the phs CLI -> target/release/phs
 # Python, including the native extension
 cd physure-python
 uv sync --all-extras --dev
-uv run maturin develop --release         # rebuild after ANY change under physure-core/src
+uv run maturin develop --release         # rebuild after ANY change under physure-core/src,
+                                         # physure-script/src or physure-python/src
 ```
 
 `maturin develop` is not optional after touching Rust: the Python package imports a compiled
@@ -91,8 +94,11 @@ uv run pytest                            # the whole suite, a few minutes
 uv run pytest tests/test_uncertainty.py::test_name -xvs   # one test
 ```
 
-`pytest` runs with `--doctest-modules`, so **every docstring example under `physure/` is a
-test**. Keep examples runnable or leave them out.
+The default `pytest` run does **not** include doctests (`addopts` is `-ra --benchmark-disable`),
+and CI does not run them. Run them yourself after touching a docstring example:
+`uv run pytest --doctest-modules physure`. Today one fails,
+`physure/ext/symbolic_regression.py::SymbolicRegressor`; turning them on by default is on the
+[roadmap](docs/ROADMAP.md). Keep examples runnable or leave them out.
 
 `tests/conftest.py` has an autouse `clean_state` fixture that clears `CompoundUnit._cache`,
 `Dimension._cache` and the global `CovarianceStore` between tests. Any new global cache has
@@ -105,14 +111,20 @@ wall clock and sits close to its threshold. A lone failure there is a busy machi
 
 ## Quality gates
 
-CI enforces the first three; the fourth is checked with `make sonar` and a `.env` holding
-`SONAR_TOKEN` (copy `.env.example`).
+CI (`.github/workflows/tests.yml`) enforces ruff, the tests and the Python matrix. Coverage
+and the Sonar gate are checked with `make sonar` and a `.env` holding `SONAR_TOKEN` (copy
+`.env.example`). A PR that touches only `docs/**` or `*.md` runs no CI.
 
 1. **Ruff clean** — `uv run ruff check .` and `uv run ruff format --check .`
-2. **Tests green, coverage ≥ 80%** — new code should arrive tested; if a module drops below
-   the bar, add tests in the same PR rather than lowering it
+2. **Tests green, coverage ≥ 80%** — CI runs the Rust tests of `physure`, `physure-script`,
+   `physure-cli` and `physure-lsp` and the Python suite, without coverage; the 80% floor
+   (`fail_under`) is measured by `make sonar`. New code should arrive tested; if a module drops
+   below the bar, add tests in the same PR rather than lowering it
 3. **Python 3.11 through 3.14** all pass
-4. **SonarQube gate green on new code** — coverage ≥ 80%, duplication ≤ 3%, no new violations
+4. **SonarQube gate green on new code** — `physure-core` and `physure-script` are held to the
+   "Physure Core Strict" gate (new coverage ≥ 90%, duplication ≤ 2%); every other project to
+   "Sonar way" (new coverage ≥ 80%, duplication ≤ 3%); both require no new violations and every
+   security hotspot reviewed
 5. **`ty` is advisory** — there is a backlog of pre-existing errors. Don't add new ones to
    files you touch; burn the old ones down when you happen to be there.
 
@@ -132,13 +144,75 @@ These are not style preferences. Breaking one is a bug even when every test pass
 - **First use stays fast (~0.5s).** `import physure` and the first `Q_()` must not pull in
   torch or scipy or build more than one `UnitSystem`. Check with
   `time python -m physure "500 N / 2 m^2 => kPa"` after touching import paths.
-- **Unit aliases collide silently.** `UnitSystem` logs a warning and the *later* definition
-  wins. Before adding any unit or alias, grep the symbol across every `.conf` file — this is
-  how `gal` became galileo instead of gallon.
+- **Unit aliases collide silently.** The *later* definition of a name replaces the earlier
+  one, with no warning. Before adding any unit or alias, grep the symbol across every `.conf`
+  file — this is how `gal` became galileo instead of gallon.
 - **Global state must be resettable.** See the `clean_state` fixture above.
 - **Never commit machine-specific config.** `.env`, a `physure-core/.cargo/config.toml` with
   local rustflags, and `.claude/settings.local.json` are gitignored. They have broken CI
   before.
+- **A temperature is a point, an interval or of unknown kind.** The kind lives on the unit
+  (`TemperatureKind` in `physure-core/src/units/rational.rs`): a point minus a point is an
+  interval, a point and an interval never compare, and a hand-written `K` is unknown and
+  compares with both. Read the
+  [temperature-kind spec](docs/superpowers/specs/2026-11-20-temperature-kind-design.md) and the
+  [interval-flag spec](docs/superpowers/specs/2026-11-20-interval-flag-design.md) (the catalog's
+  `interval` flag, not the unit's name, makes an interval) before touching temperatures.
+- **Reserved names cannot be bound by any program** (`physure-script/src/reserved.rs`):
+  keywords, literals, the core functions and, while imported, a module's functions. The
+  [reserved-names spec](docs/superpowers/specs/2026-11-16-reserved-names-design.md) is the
+  table; the interpreter, `phs check`, the symbolic parser, the language server and the hosts
+  all read it.
+
+---
+
+## Lessons learned
+
+Each of these cost a release, a red CI run or a day. Agents have a few more in
+[CLAUDE.md](CLAUDE.md).
+
+**Pushing.** `python scripts/install_pre_push_hook.py` installs a pre-push hook that runs
+`scripts/pre_push_clean_test.py --quick`: ruff, `cargo test -p physure -p physure-script -p
+physure-cli -p physure-lsp`, a `maturin build --release` wheel, and pytest in a fresh virtual
+environment. It took 15 to 25 minutes per push in the 0.5.0 cycle. Let it run; never
+`--no-verify`. A push of only tags that point at commits already on a remote branch skips it
+(`scripts/push_refs.py`). A branch created from `origin/main` tracks `origin/main`, so push it
+with an explicit refspec: `git push origin <branch>:<branch>`.
+
+**Portability.** CI runs Linux, Python 3.11 to 3.14, and the bindings on Linux, macOS and
+Windows; these differences have bitten:
+
+- `f64::powi` is not correctly rounded beyond 10^22, and the error differs by platform:
+  `round(5e300, -301)` was `1e301` on Windows and `0.0` on Linux. Use `pow10` in
+  `physure-core/src/quantity.rs`.
+- A `slice` is not hashable before Python 3.12. Hash a tuple (`_slice_key` in
+  `physure-python/physure/domain/measurement/uncertainty.py`).
+- On Windows `std::process::exit` skips the C runtime's `atexit` handlers, where the LLVM
+  coverage runtime writes its profile, so every `phs` run ending in an exit code recorded no
+  coverage. End `phs` through `crate::exit` (`physure-cli/src/main.rs`).
+- The repository stores LF; a Windows checkout with `core.autocrlf=true` has CRLF in the working
+  tree. Keep each file's line endings when you edit it (no `sed -i` there).
+
+**Testing a numeric change in Python.** Cover the **exact** and the **uncertain** path, the
+**scalar** and the **array** path, **independent** and **correlated** errors, and compare with
+an analytic value, never with the implementation's own output. Several silently wrong
+uncertainties (`np.mean` of an uncertain array with an uncertainty of 0.0, an exact array plus
+an uncertain scalar summed as independent errors) and a `RecursionError` (an uncertain or array
+sum of a marked temperature, `1b4034f0`) passed tests that covered only exact scalars.
+
+**SonarQube.** `make sonar` runs `scripts/run_sonar.py` against a local SonarQube server
+(`http://localhost:9000`): Python coverage, one `cargo llvm-cov` for the four Rust crates, Java
+coverage, then one analysis per project. SonarQube in WSL held about 3.7 GB of RAM and the
+machine froze once during a full run: set `CARGO_BUILD_JOBS=2` and run benchmarks under
+`timeout`.
+
+**CI.**
+
+- `bindings.yml` keeps its native libraries for one day (`retention-days: 1`). After a day,
+  re-run the whole run, not only the failed job: the job would find no artifact.
+- The hosted macOS arm64 runner is often unavailable: a job is cancelled before any step with
+  "The job was not acquired by Runner of type hosted even after multiple attempts". It is not
+  your change; re-run the failed jobs (`gh run rerun <run-id> --failed`).
 
 ---
 
@@ -177,20 +251,45 @@ Releases and version bumps are the maintainer's call; please don't include them 
 
 The area moves fastest and has the most invariants, so a few pointers.
 
-`Uncertainty` is abstract on the Python side; the concrete models are `CorrelatedUncertainty`
-(full covariance through `CovarianceStore`) and `UncorrelatedUncertainty`. In the Rust core
-the models are the `UncertaintyValue` variants, and scalar provenance lives in
-`uncertainty::lineage` — that is what makes `x - x` exactly zero rather than `σ√2`.
+On the Python side `Uncertainty` (`physure-python/physure/domain/measurement/uncertainty.py`)
+is abstract, and `Uncertainty.from_standard` picks one of three models:
+
+- `LineageModel` — an uncertain scalar. A thin wrapper over the core's `Lineage`
+  (`physure._core.Lineage`): every merge is the core's, so Python, PHS and Rust agree on whether
+  a quantity is independent of itself.
+- `CovarianceModel` — correlated arrays: each array holds a slot in the global
+  `CovarianceStore` (`vectorized_uncertainty.py`, over the core's store), and an array converted
+  to another unit is the same slot read through a scale (`scaled_slot`). It also carries a
+  Python lineage dictionary for the scalars that cannot reach the core (a JAX tracer or a torch
+  tensor, only inside `physure.python_lineage()`).
+- `VarianceModel` — a variance only, element by element: `propagation_mode("uncorrelated")`,
+  and an uncertain one-element array made outside a store context.
+
+In the Rust core the models are the `UncertaintyValue` variants (`Gaussian`, `Moments`,
+`MonteCarlo`, `Unscented`, `Custom`), and scalar provenance lives in `uncertainty::lineage`:
+each value records which measurements it came from and with what coefficient, so `x - x` and
+`2 * x - x - x` have no uncertainty instead of `σ√2`, and `x + y - y` has exactly `x`'s.
+
+That cancellation is not complete in Python today. A unary function (`-x`, `abs(x)`, `x ** n`,
+`np.sqrt`, `np.exp`, ...), a reduction (`np.sum`, `np.mean`) and indexing or slicing an
+uncertain array all start a **new** source: `-x + x` is `0 ± 0.0141` for `x = 0.2 ± 0.01 m`
+where it is exactly 0, and `a[0] - a[0]` is not zero either. Binary arithmetic between
+quantities, a plain factor and unit conversions keep the correlation. The measured cases and
+the design to close it are in [docs/ROADMAP.md](docs/ROADMAP.md), section 3.
 
 Two knobs, deliberately separate:
 
-- `physure.propagation_mode("correlated" | "uncorrelated")` — how correlations are handled.
-  Also readable from `[Settings]` in `physure.conf`.
+- `physure.propagation_mode("correlated" | "uncorrelated" | "monte_carlo" | "unscented")`, a
+  context manager — how correlations are handled. A project sets the default with
+  `[Settings] propagation_mode` in `physure.conf`.
 - `physure.uncertainty_model("gaussian" | "moments")` — what shape the distribution has.
 
 `physure_core::uncertainty::moments` carries asymmetric measurements as the first three
-moments and converts to and from a quoted `(σ⁻, σ⁺)` pair. Nothing propagates the third
-moment yet, so **every arithmetic path on a moments value raises**, and PHS refuses the
-literal rather than reporting the measurement as symmetric. If you are adding propagation
-there, keep that property: falling back to a symmetric rule produces a plausible number with
-the asymmetry averaged away, which is the failure the model exists to prevent.
+moments and converts to and from a quoted `(σ⁻, σ⁺)` pair. The core propagates them now (a
+linear combination adds the moments through the lineage coefficients); it still refuses a
+function outside its derivative table and a foreign model on the left of a moments operand
+(`Gaussian + Moments`), which would drop the third moment. Neither surface builds one yet:
+PHS refuses the literal `12.3 +/- (0.5, 0.4)` and `physure.uncertainty_model("moments")`
+raises `NotImplementedError` when a quantity is built. If you are adding propagation there,
+keep the refusals: falling back to a symmetric rule produces a plausible number with the
+asymmetry averaged away, which is the failure the model exists to prevent.
