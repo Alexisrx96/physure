@@ -5,7 +5,7 @@ none of them require the others.
 
 | I want to... | Install |
 |---|---|
-| Run `.phs` scripts from the terminal, no Python involved | [`phs` CLI](#phs-cli-the-fastest-way-in) |
+| Run `.phs` scripts from the terminal, no Python involved | [`phs` CLI](#phs-cli--the-fastest-way-in) |
 | Use unit-aware quantities from Python (NumPy/PyTorch/JAX) | [Python package](#python) |
 | Use the physics engine from a Rust project | [Rust crate](#rust) |
 | Use it from a JVM project | [Java / Maven Central](#java) |
