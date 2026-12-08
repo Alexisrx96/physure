@@ -113,8 +113,7 @@ and the closed audit findings; the changelog opens with what to change when upgr
 - [x] Maven Central publishes 0.5.0. The `java-release.yml` publish job finished at 22:34 UTC on
       2026-12-07 and the portal validated the deployment, but `maven-metadata.xml` listed 0.5.0 only
       from 00:22 UTC on 2026-12-08, about 1 h 48 min later.
-- [ ] Maven Central shows 0.5.0 now: move the Maven coordinates `0.4.0` in `INSTALL.md` and
-      `physure-java/README.md` to `0.5.0`.
+- [x] The Maven coordinates in `INSTALL.md` and `physure-java/README.md` are `0.5.0`.
 
 0.4.0 (2026-11-16) shipped everything since 0.3.0, including the breaking changes to PHS: operator
 precedence, a zero needs a unit, a condition must be a Bool, `pi` and the catalog constants are

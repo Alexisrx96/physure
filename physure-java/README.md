@@ -25,14 +25,14 @@ JVM JNI bindings for the **[physure](https://github.com/Alexisrx96/physure)** Ru
 <dependency>
     <groupId>io.github.alexisrx96</groupId>
     <artifactId>physure</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
 ### Gradle (Kotlin DSL)
 
 ```kotlin
-implementation("io.github.alexisrx96:physure:0.4.0")
+implementation("io.github.alexisrx96:physure:0.5.0")
 ```
 
 The published JAR bundles prebuilt native JNI libraries for **Linux** (`x86_64`, `aarch64`), **macOS** (`x86_64`, `aarch64`), and **Windows** (`x86_64`) under `/natives/`, so no `-Djava.library.path` setup is required when consuming from Maven Central.

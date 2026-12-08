@@ -109,7 +109,7 @@ Published to Maven Central as `io.github.alexisrx96:physure` (note: the module's
 <dependency>
     <groupId>io.github.alexisrx96</groupId>
     <artifactId>physure</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
