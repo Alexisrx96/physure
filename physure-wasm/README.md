@@ -37,8 +37,8 @@ const distance = new Quantity(10, "km");
 const time = new Quantity(2, "h");
 const speed = distance.divide(time).convertTo("m/s");
 
-console.log(speed.toString()); // "1.3888888888888888 m * s^-1"
-console.log(speed.value, speed.unit);
+console.log(speed.toString()); // "1.38888888888889 m/s"
+console.log(speed.value, speed.unit); // 1.3888888888888888 "m/s"
 
 // 2. Correlated uncertainty propagation (GUM) & degrees of freedom
 const voltage = Quantity.withUncertainty(12.0, 0.1, "V").withDof(9);

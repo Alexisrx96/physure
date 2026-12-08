@@ -55,7 +55,7 @@ public class Main {
         try (UnitRegistry registry = new UnitRegistry()) {
             // 1. Dimensional analysis & unit scales
             Map<String, Integer> exponents = registry.getUnitExponents("kg*m/s^2");
-            System.out.println("Exponents: " + exponents); // {kg=1, m=1, s=-2}
+            System.out.println("Exponents: " + exponents); // {s=-2, kg=1, m=1} (a HashMap: any order)
             // Fractional exponents: registry.getUnitPowers("s^0.5") -> {s=0.5}
 
             double scale = registry.getUnitScale("cm");
@@ -65,7 +65,7 @@ public class Main {
             Quantity distance = new Quantity(10.0, "m");
             Quantity time = new Quantity(2.0, "s");
             Quantity velocity = distance.divide(time);
-            System.out.println("Velocity: " + velocity); // 5.0 m/s
+            System.out.println("Velocity: " + velocity); // 5.0 m * s^-1
             System.out.println("In km/h: " + velocity.to("km/h")); // 18.0 km/h
 
             // 3. Correlated uncertainty propagation (GUM) & degrees of freedom
@@ -73,16 +73,16 @@ public class Main {
             Quantity i = Quantity.fromSamples(new double[] {1.98, 2.01, 2.00, 2.02, 1.99}, "A");
             Quantity power = v.multiply(i).to("W");
             ExpandedUncertainty u95 = power.expanded(0.95);
-            System.out.println("Power (95%): " + u95);
+            System.out.println("Power (95%): " + u95); // (24.0 ± 0.5) W (k=2.20, p=95 %)
 
             // 4. Evaluate .phs scripts dynamically
             Quantity result = registry.evaluate("a = 15 m; b = 5 m; a * b");
             System.out.println("Eval result: " + result.getValue() + " " + result.getUnit()); // 75.0 m^2
 
             // 5. Symbolic calculus and equation solving
-            System.out.println("Derivative: " + registry.deriv("v0 * t + 0.5 * a * t^2", "t")); // v0 + a * t
+            System.out.println("Derivative: " + registry.deriv("v0 * t + 0.5 * a * t^2", "t")); // a * t + v0
             System.out.println("Integral: " + registry.integral("3 * t^2", "t"));               // t^3
-            System.out.println("Solve for T: " + registry.solve("P * V = n * R * T", "T"));     // P * V / (n * R)
+            System.out.println("Solve for T: " + registry.solve("P * V = n * R * T", "T"));     // T = (P * V)/(R * n)
 
             // 6. Reusable & differentiable functions (PhyFunction)
             PhyFunction ke = new PhyFunction(registry, "kinetic_energy", "kinetic_energy(m, v) = 0.5 * m * v^2");
