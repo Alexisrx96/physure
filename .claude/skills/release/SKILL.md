@@ -26,7 +26,7 @@ secrets in a required-reviewer GitHub environment for Maven Central).
 
 ## How a release really runs (read this first)
 
-Verified on 0.3.0 and 0.4.0. The order is:
+Verified on 0.3.0, 0.4.0 and 0.5.0. The order is:
 
 1. The work is merged by PR (a merge commit keeps one commit per change).
 2. A `docs(changelog): cut X.Y.Z` PR moves `[Unreleased]` to the new version
@@ -49,7 +49,8 @@ Verified on 0.3.0 and 0.4.0. The order is:
    from a branch fails before anything is built. **This path ran on 0.4.0: the Python, core and Java bumps started their releases by
    dispatch and the runs passed (OIDC trusted publishing accepted a `workflow_dispatch` run). The
    WASM bump's dispatch failed with HTTP 422 because `wasm-release.yml` had no
-   `workflow_dispatch` trigger; that is fixed, and it was the only failure of its kind.** If the
+   `workflow_dispatch` trigger; that is fixed, and it was the only failure of its kind. On 0.5.0
+   the dispatch started all four releases (Python, core, Java, WASM) with no failure.** If the
    step failed or the release run is missing, start it by hand:
 
    ```bash
@@ -72,10 +73,12 @@ Verified on 0.3.0 and 0.4.0. The order is:
    skips the build and the tests for a push that only creates or deletes
    tags, provided the tag points to a commit that is already on a remote
    branch. A push that carries a branch, or a tag on a commit the remote has
-   never seen, runs everything (about 12 minutes). Never skip the hook with
-   `--no-verify`.
+   never seen, runs everything (about 12 minutes on 0.3.0, longer since: run it
+   in the background). Never skip the hook with `--no-verify`.
 5. Wait for each release run and verify it before the next bump (steps
    below). Publishing to PyPI, crates.io and Maven Central cannot be undone.
+   On 0.5.0 the order Python, core, Java, WASM worked as written: each
+   release finished before the next bump.
 
 ## Two independent versions worth knowing about
 
@@ -131,9 +134,10 @@ produces — but the release workflows themselves accept more than that:
    `core-release.yml` (see "How a release really runs").
 4. Watch the release run: jobs `check-version` → `publish` (crates.io) +
    `phs-binaries` (5-platform matrix) → `github-release`.
-5. Verify: https://crates.io/crates/physure (the API needs a `User-Agent`
-   header), and check the GitHub release has all 5 `phs-*` binary archives
-   attached.
+5. Verify: https://crates.io/crates/physure, or the API with a generic
+   `User-Agent` (it refuses a request without one):
+   `curl -s -A "release-check" https://crates.io/api/v1/crates/physure` (`max_version`),
+   and check the GitHub release has all 5 `phs-*` binary archives attached.
 
 ## Steps: Java release
 
@@ -147,8 +151,13 @@ produces — but the release workflows themselves accept more than that:
    for, `bindings.yml`) → `publish` (Maven Central via Sonatype Central
    Portal, GPG-signed; `-DskipTests`, the tests ran in `bindings-tests`).
 5. **A green `publish` job is a public release.** `physure-java/pom.xml` sets
-   `autoPublish` to `true` (decided 2026-10-30), so the deployment is released
-   as soon as the portal validates it, and Maven Central cannot be undone.
+   `autoPublish` to `true` (decided 2026-10-30), so the portal publishes the
+   deployment once it has validated it, and Maven Central cannot be undone.
+   It can take long: on 0.5.0 the publish job finished at 22:34 UTC, the
+   portal showed the deployment validated, and `maven-metadata.xml` listed
+   0.5.0 only at 00:22 UTC, 1 h 48 min later. Do not conclude it failed, or
+   publish again, within the first two hours: check
+   https://central.sonatype.com/publishing/deployments and the metadata below.
    The artifact is `io.github.alexisrx96:physure`: the directory is
    `physure-java`, and `physure-java` was the artifact id up to 0.2.3, which
    is why a lookup under that name shows 0.2.3 as the latest. Until the
@@ -173,9 +182,9 @@ produces — but the release workflows themselves accept more than that:
    into `physure-wasm/package.json`, commits `chore: release wasm-vX.Y.Z`
    (no commit if `package.json` is already at it), tags `wasm-vX.Y.Z`, pushes,
    and starts `wasm-release.yml` (see "How a release really runs"). On 0.4.0 its
-   dispatch step failed (no `workflow_dispatch` trigger in `wasm-release.yml`, since fixed),
-   so check that a `WASM Release` run started; if the bump or the dispatch fails, the by-hand way
-   still works:
+   dispatch step failed (no `workflow_dispatch` trigger in `wasm-release.yml`, since fixed);
+   on 0.5.0 it worked. Check that a `WASM Release` run started; if the bump or the dispatch
+   fails, the by-hand way still works:
    ```bash
    git add physure-wasm/package.json
    git commit -m "chore: release wasm-vX.Y.Z"
@@ -185,11 +194,15 @@ produces — but the release workflows themselves accept more than that:
 4. Watch the release run: `gh run watch` (jobs `check-version` →
    `bindings-tests` (the golden-file tests of the Java and WASM bindings,
    `bindings.yml`) → `publish`, builds `bundler` + `nodejs` targets via
-   `wasm-pack`, publishes to npm).
-5. Verify: `npm view physure versions`.
+   `wasm-pack`, publishes to npm). `bindings-tests` is the whole of
+   `bindings.yml`: npm waits for the native libraries of five platforms and
+   the Java matrix too, not only for the WASM tests.
+5. Verify: `npm view physure versions`, then a smoke test in an empty directory:
+   `npm install physure@X.Y.Z` and `node -e "const p = require('physure'); console.log(new p.Quantity(10, 'km').toString())"`.
    A published npm version cannot be changed: the README, `keywords` and
    `homepage` of `physure-wasm/package.json` must be in the commit the tag points to *before* the
-   release, or the package page stays without them until the next version (0.4.0 shipped without).
+   release, or the package page stays without them until the next version (0.4.0 shipped without;
+   0.5.0 has them).
 
 ## If it fails
 
@@ -207,6 +220,21 @@ produces — but the release workflows themselves accept more than that:
   trusted publisher / OIDC → the PyPI/crates.io/npm Trusted Publisher config
   (repo, workflow filename, environment name) is missing or wrong — that's set
   in the registry's web UI, the user must fix it.
+- `wasm-release.yml` `publish` fails with `npm error code ENEEDAUTH` ("This
+  command requires you to be logged in") after building → npm has no Trusted
+  Publisher for the package. It must exist before the first OIDC release:
+  npmjs.com → the package → Settings → Trusted Publisher: GitHub Actions, user
+  `Alexisrx96`, repository `physure`, workflow `wasm-release.yml`, environment
+  `npm`. Then re-run the failed job (0.5.0 published that way).
+- A job cancelled before any step, with the annotation "The job was not
+  acquired by Runner of type hosted even after multiple attempts" → no hosted
+  macOS (arm64) runner was free. It happened on the first attempt of the
+  Python, core and WASM releases of 0.5.0. Re-run only the failed jobs:
+  `gh run rerun <run-id> --failed`. That works while the run's artifacts exist:
+  the release workflows' artifacts keep the repository default (90 days), but
+  `bindings.yml` keeps its native libraries for one day (`retention-days: 1`),
+  so after a day re-run the whole run (`gh run rerun <run-id>`). A run whose
+  `publish` job has not run yet is safe to re-run: nothing was published.
 - `java-release.yml` publish failure → check the `maven-central`
   environment's `CENTRAL_USERNAME`/`CENTRAL_TOKEN`/`GPG_PRIVATE_KEY`/
   `GPG_PASSPHRASE` secrets exist and the GPG key hasn't expired.
