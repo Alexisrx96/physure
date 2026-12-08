@@ -1,7 +1,7 @@
 # Physure Roadmap
 
-*Last reviewed: 2026-12-07. Last release: 0.5.0 (on PyPI, crates.io and npm; Maven Central pending, see
-section 2). Anything landed since is listed under "Unreleased" in the
+*Last reviewed: 2026-12-07. Last release: 0.5.0 (PyPI, crates.io, npm and Maven Central). Anything
+landed since is listed under "Unreleased" in the
 [changelog](https://github.com/Alexisrx96/physure/blob/main/CHANGELOG.md).*
 
 Physure is a calculation engine that keeps units and uncertainties correct. It is a Rust core
@@ -101,7 +101,7 @@ nobody believes something is frozen when it is not.
 Source: the
 [audit of code-resident numbers](https://github.com/Alexisrx96/physure/blob/main/docs/superpowers/audits/2026-11-14-code-resident-numbers.md).
 
-### 2. Publish the next release *(0.5.0: done 2026-12-07 for PyPI, crates.io and npm; Maven Central pending)*
+### 2. Publish the next release *(done: 0.5.0, 2026-12-07; Maven Central 2026-12-08)*
 
 0.5.0 shipped the temperature kinds, the reserved names, the unit holes, the NumPy interop of Python
 and the closed audit findings; the changelog opens with what to change when upgrading from 0.4.x.
@@ -110,9 +110,10 @@ and the closed audit findings; the changelog opens with what to change when upgr
       dispatch. Hosted macOS runners were not available on the first attempt of three of the
       release runs, and npm needed its Trusted Publisher configured; re-runs finished them.
 - [x] npm 0.5.0 has its README and keywords (`curl -s https://registry.npmjs.org/physure`).
-- [ ] Maven Central: validated by the portal, publication pending. On 2026-12-07 the
-      `java-release.yml` publish job was green, but `maven-metadata.xml` still listed 0.4.0 as the latest.
-- [ ] When Maven Central shows 0.5.0, move the Maven coordinates `0.4.0` in `INSTALL.md` and
+- [x] Maven Central publishes 0.5.0. The `java-release.yml` publish job finished at 22:34 UTC on
+      2026-12-07 and the portal validated the deployment, but `maven-metadata.xml` listed 0.5.0 only
+      from 00:22 UTC on 2026-12-08, about 1 h 48 min later.
+- [ ] Maven Central shows 0.5.0 now: move the Maven coordinates `0.4.0` in `INSTALL.md` and
       `physure-java/README.md` to `0.5.0`.
 
 0.4.0 (2026-11-16) shipped everything since 0.3.0, including the breaking changes to PHS: operator
@@ -401,8 +402,8 @@ Parked on purpose. They stay in the sub-roadmaps as designs.
 - First use of the Python package is fast, and parsing a unit no longer copies the catalog.
 - 0.4.0 is published on PyPI, crates.io, Maven Central and npm. The release pipeline starts from
   the version bump, and the four bump workflows have run in a real release.
-- 0.5.0 is published on PyPI, crates.io and npm (Maven Central pending, see section 2); all four
-  releases started from their bumps by dispatch.
+- 0.5.0 is published on PyPI, crates.io, npm and Maven Central; all four releases started from
+  their bumps by dispatch.
 - The SonarQube cleanup of the 0.5.0 cycle: the functions over the cognitive-complexity limit of
   `physure-script`, `physure-cli` and `physure-lsp` are split into steps (13 `rust:S3776` commits,
   with characterization tests first), the two Java findings are fixed (`bea5eabb`, `4a2723bb`), and
