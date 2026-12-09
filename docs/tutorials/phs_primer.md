@@ -203,9 +203,9 @@ better and fails with a clearer message than one long inline expression.
 
 A sigma-bound condition like `assert(result == 9.80 m/s^2 +/- 2 sigma)` runs in the
 interpreter (the bound follows a written target value; after a variable or a parenthesised
-expression it is an error, not a dropped bound), but its behavior is not yet identical across every transpile target (see
-`docs/uncertainty-gum-compliance.md`) — use `assert(actual, expected)` instead when the check
-needs to produce the same result in every generated language.
+expression it is an error, not a dropped bound), but `phs transpile` refuses a sigma bound in
+every target (the generated code has no operator for it) — use `assert(actual, expected)`
+when the check has to be transpiled.
 
 ## Break it on purpose
 
@@ -236,10 +236,13 @@ total = mass velocity
 ```
 
 ```
-Error Details: Missing operator between 'mass' and 'velocity': PhysureScript does not read two
+Location: --> 3:14
+Missing operator between 'mass' and 'velocity': PhysureScript does not read two
 bare names side by side as a product. Write `mass * velocity` if you meant to multiply them,
 or add whatever operator belongs between them.
 ```
+
+It is reported as a syntax error ("Physure Syntax Error"), so nothing runs.
 
 `mass velocity` with the `*` left out by accident isn't read as a product — PHS has caught
 exactly the typo that, in a language willing to guess, would have silently multiplied two

@@ -42,6 +42,11 @@ fn print_help() {
     println!("    phs debug <script.phs> [--break-fn name] [--break N[:cond]]");
     println!("    phs pack [dir|manifest]  [-o <bundle.phspkg>] [--allow-execution] Package repository into .phspkg bundle");
     println!("    phs serve [dir|file]     [--port 8080] [--host 127.0.0.1] [--token <secret>] Run Model REST Server");
+    println!("    phs check <file.phs>... [--json]   Check dimensions without running (--json for tools)");
+    println!("    phs eval <file.phs|-> [--seed N] [--timeout-ms N]   Sandboxed run, one JSON document (- reads stdin)");
+    println!("    phs unit <symbol>        Dimension, kind and alias of a unit, as JSON");
+    println!("    phs mcp                  Model Context Protocol server on stdio, for agents");
+    println!("    phs new-plugin <name> [--lang rust|python|both] [--dir PATH]   Scaffold a plugin");
     println!("    phs doc [--save]         Generate full Markdown language & syntax specification");
     println!("    phs upgrade [--nightly]  Update phs and physure-lsp to the latest release (or main, with --nightly)");
     println!("    phs conf [status]        The frozen configuration in force (physure.frozen.conf); phs conf --help");
@@ -51,7 +56,7 @@ fn print_help() {
     println!("    -h, --help               Print this help information");
     println!("    -V, --version            Print version and build commit");
     println!("    -r, --repl               Start interactive PHS REPL environment");
-    println!("    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: rust)");
+    println!("    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: rust; any other value is read as rust)");
     println!("    -o, --output <file>      Specify output file path (e.g. out.py, Main.java)");
     println!("    --doc, doc [--save]      Generate full Markdown reference specification");
     println!("    --tui                    Launch terminal UI dashboard mode");
@@ -125,9 +130,9 @@ fn run_repl() {
 fn print_repl_help() {
     println!("Enter physical expressions, assignments, or functions.");
     println!("Examples:");
-    println!("  m = 75.0 kg");
-    println!("  v = 10 m / s");
-    println!("  E = 1/2 m v^2 => J");
+    println!("  mass = 75.0 kg");
+    println!("  vel = 10 m / s");
+    println!("  E = 0.5 * mass * vel^2 => J");
     println!("  f(x: m) = x * 2");
 }
 
@@ -584,8 +589,14 @@ fn generate_language_docs_md() -> String {
     md.push_str("pressure = 75.0 kPa\n");
     md.push_str("doubled = x * 2.0 where x = 10.0 m\n");
     md.push_str("status = if pressure > 50.0 kPa then \"High Pressure\" else \"Normal Pressure\"\n");
+    md.push_str("doubles = for x in 1 .. 4 { x * 2 }         # [2.0, 4.0, 6.0]: the end of a range is exclusive\n");
+    md.push_str("counter = 0\n");
+    md.push_str("while counter < 3 {\n  counter = counter + 1\n}\n");
+    md.push_str("fn clip(x: m) =\n  if x > 5 m then return 5 m   # a function body may be an indented block\n  return x\n");
     md.push_str("```\n\n");
     md.push_str("A `while` loop stops with the error \"while loop did not converge after N iterations\" after `[Settings] max_while_iterations` iterations (default 10000, at least 1), as `max_loop_iterations` (default 1000000) bounds the range or vector a `for` loop may build (section 1.6).\n\n");
+    md.push_str("A decorator goes on the line before a function definition: `@requires(cond, \"message\")`, `@ensures(cond, \"message\")`, `@range(var, lo, hi)` (the same as a `@requires` for each bound), `@stable`, `@experimental` and `@implicit_units`; `@precision(n)` goes on a variable assignment instead.\n\n");
+    md.push_str("A format spec follows an expression after a colon (`x: .3f`): `.Nf` and `.Ne` (N decimals, fixed or scientific), `base`, `frac` (`0.75: frac` is `3/4`) and `ifrac` (`3.25: ifrac` is `3 1/4`). Any other word after the colon is a parse error (`expected format_spec`).\n\n");
 
     md.push_str("### 1.4 Imports & Domain Modules\n");
     md.push_str("```phs\n");
@@ -604,7 +615,7 @@ fn generate_language_docs_md() -> String {
     md.push_str("```\n\n");
     md.push_str("The constants are the `[Constants]` of the catalog in force, by their catalog names: the embedded catalog (411 CODATA values, with no uncertainties), a project's `physure.conf`, a frozen file, or the registry a binding evaluates for. An override or a frozen configuration changes them. Only the catalog's own names are constants: `e`, `c`, `k` and `R` are not (write `exp(1)`, `speed_of_light_in_vacuum`, `boltzmann_constant`, `molar_gas_constant`), and `h`, `g`, `G` are units (hour, gram, gauss). Seven names are a unit and a constant at once (`bohr_radius`, `electron_mass`, `electron_volt`, `planck_length`, `planck_mass`, `planck_temperature`, `planck_time`): the catalog gives both one value (a frozen file or a unit system where they differ is refused; a `physure.conf` where they differ loses the constant, with a message), so `2 bohr_radius` (the unit) and `2 * bohr_radius` (the constant) are the same length. A constant carries no uncertainty: a catalog line is `name = number unit`, and one written with `+/-` is an error when it is used.\n\n");
     md.push_str("Binding one of these names is an error, whatever binds it: `pi = 3`, `f(pi) = ...`, `for pi in ...`, `... where pi = 3`, a function called `pi`, an import of a module that defines it, a value a host passes under that name. The catalog in force decides which names those are, so a `physure.conf` or a frozen file that adds a `[Constants]` entry makes a script that binds that name an error under that configuration only. `phs transpile` cannot read a catalog when the generated code runs: it writes each constant's value at generation, listed in a comment at the top of the file. Section 1.7 lists the other names that can never be bound.\n\n");
-    md.push_str("### 1.6 Settings that change a run\nThe `[Settings]` of the frozen file in force (`phs conf`), or else of the `physure.conf` in the working directory, govern these. A key that is not set takes its default, which is the behaviour from before the key existed (but for the seed, below).\n\n| Key | Default | What it governs |\n| :--- | :--- | :--- |\n| `max_while_iterations` | `10000` | the ceiling of one `while` loop (at least 1) |\n| `monte_carlo_samples` | `1000` | the samples a Monte Carlo measurement draws (2 to 10000000) |\n| `monte_carlo_seed` | `0` | the seed of the Monte Carlo draws, or `random` |\n| `default_dof` | `inf` | the degrees of freedom of an uncertainty that declares none (`dof`, `coverage_factor`, `expanded`) |\n| `display_significant_digits` | `15` | the significant digits of a printed decimal number (1 to 17; 17 prints every number exactly); not the scientific form |\n| `display_scientific_below` | `1e-4` | below this magnitude a number prints in scientific notation (1e-6 to 1) |\n| `display_scientific_from` | `1e16` | from this magnitude a number prints in scientific notation (finite, at least 1) |\n| `uncertainty_digits` | `gum` | the significant figures of a printed uncertainty: `gum` (the GUM rule) or a count from 1 to 17; the value is rounded to the same decimal place |\n\n**Monte Carlo draws are reproducible by default.** Under `propagation_mode = monte_carlo` each unit of evaluation draws one stream from the seed: a program run (`phs file.phs` and its viewers), a REPL session, a request of the editor daemon, one start of `phs serve`, a document of the language server. So the same program gives the same samples on every run, and two measurements of one run are independent. `monte_carlo_seed = random` draws operating-system entropy, different on every run (`phs conf status` warns that such a file is not reproducible). `phs eval --seed N` wins over the setting, and the JSON says which seed was used and where it came from. A `for` loop or `parallel_map` in `monte_carlo` mode runs on one thread, so its values never depend on the number of threads.\n\n**Printed text.** `@precision` wins over the display keys, and `x: base` follows the digits and thresholds without GUM rounding. The keys do not govern `format()` with a spec, `frac` and `ifrac`, plot axes or the symbolic printer. With `display_significant_digits = 6` and `uncertainty_digits = 3`, `x = 1/3` prints `0.333333` (by default `0.333333333333333`) and `10.0 +/- 0.15 m` prints `10.000 ± 0.150 m` (by default `10.0 ± 0.2 m`).\n\nSix old keys are accepted and do nothing: `default_output`, `auto_simplify`, `default_system`, `readable_representation`, `verbose`, `mkml_recursion_limit`. `phs conf status` warns where a file of yours sets one.\n\n");
+    md.push_str("### 1.6 Settings that change a run\nThe `[Settings]` of the frozen file in force (`phs conf`), or else of the `physure.conf` in the working directory, govern these. A key that is not set takes its default, which is the behaviour from before the key existed (but for the seed, below).\n\n| Key | Default | What it governs |\n| :--- | :--- | :--- |\n| `propagation_mode` | `correlated` | how uncertainties combine: `correlated`, `uncorrelated`, `monte_carlo` or `unscented` |\n| `angle_mode` | `dimensionless` | how a conversion reads the radian and the steradian: `dimension` makes the angle a dimension like any other |\n| `parallel_threshold` | `10000` | the element count from which a `for` expression is evaluated in parallel |\n| `max_loop_iterations` | `1000000` | the ceiling on the elements one `for` range or one `parallel_map` input vector may materialize |\n| `max_pipeline_steps` | `1000` | the ceiling on the steps one pipeline execution may run |\n| `approx_rel_tol` | `1e-3` | the relative tolerance of `≈` and the default of `approx(a, b, rel)` |\n| `asymmetric_shape` | `dimidiated` | what an asymmetric uncertainty means: `dimidiated` (equal area) or `fechner` (equal height) |\n| `max_while_iterations` | `10000` | the ceiling of one `while` loop (at least 1) |\n| `monte_carlo_samples` | `1000` | the samples a Monte Carlo measurement draws (2 to 10000000) |\n| `monte_carlo_seed` | `0` | the seed of the Monte Carlo draws, or `random` |\n| `default_dof` | `inf` | the degrees of freedom of an uncertainty that declares none (`dof`, `coverage_factor`, `expanded`) |\n| `display_significant_digits` | `15` | the significant digits of a printed decimal number (1 to 17; 17 prints every number exactly); not the scientific form |\n| `display_scientific_below` | `1e-4` | below this magnitude a number prints in scientific notation (1e-6 to 1) |\n| `display_scientific_from` | `1e16` | from this magnitude a number prints in scientific notation (finite, at least 1) |\n| `uncertainty_digits` | `gum` | the significant figures of a printed uncertainty: `gum` (the GUM rule) or a count from 1 to 17; the value is rounded to the same decimal place |\n\n**Monte Carlo draws are reproducible by default.** Under `propagation_mode = monte_carlo` each unit of evaluation draws one stream from the seed: a program run (`phs file.phs` and its viewers), a REPL session, a request of the editor daemon, one start of `phs serve`, a document of the language server. So the same program gives the same samples on every run, and two measurements of one run are independent. `monte_carlo_seed = random` draws operating-system entropy, different on every run (`phs conf status` warns that a frozen file with this setting is not reproducible). `phs eval --seed N` wins over the setting, and the JSON says which seed was used and where it came from. A `for` loop or `parallel_map` in `monte_carlo` mode runs on one thread, so its values never depend on the number of threads.\n\n**Printed text.** `@precision` wins over the display keys, and `x: base` follows the digits and thresholds without GUM rounding. The keys do not govern `format()` with a spec, `frac` and `ifrac`, plot axes or the symbolic printer. With `display_significant_digits = 6` and `uncertainty_digits = 3`, `x = 1/3` prints `0.333333` (by default `0.333333333333333`) and `10.0 +/- 0.15 m` prints `10.000 ± 0.150 m` (by default `10.0 ± 0.2 m`).\n\nSix old keys are accepted and do nothing: `default_output`, `auto_simplify`, `default_system`, `readable_representation`, `verbose`, `mkml_recursion_limit`. `phs conf status` warns where a file of yours sets one.\n\n");
 
     md.push_str("### 1.7 Reserved names\n");
     md.push_str("A program can never bind a reserved name: not as a variable, a parameter, a function name, a `for` variable, a `where` binding or an import alias. The interpreter refuses it just before the statement runs, and `phs check` reports it before the program runs, with the code `reserved-name`; the message says what the name is and what to do:\n\n");
@@ -662,6 +673,20 @@ fn generate_language_docs_md() -> String {
     md.push_str("| `array` | `linspace(a, b, n)` | Vector generation: `a` and `b` numbers or quantities of one dimension, the points in the unit of `a` (`linspace(0 m, 1 km, 3)` is `0 m, 500 m, 1000 m`); `n` is a whole, non-negative plain number (50 when it is left out) | `linspace(0.0 m, 10.0 m, 100)` |\n");
     md.push_str("| `array` | `gradient(y, x)` | Numerical derivative dy/dx | `gradient([1, 4, 9] Pa, [1, 2, 3] m)` |\n");
     md.push_str("| `array` | `trapz(y, x)` | Numerical integration (area) | `trapz([1, 2, 3] N, [0, 1, 2] m)` |\n\n");
+    md.push_str("The functions of `calc`, `array` and `plot` need `use name from module` first (`matrix` is another name of `array`); the functions of the core do not. `log(x)` is the base-10 logarithm and `ln(x)` the natural one.\n\n");
+    let table = md[md.find("## 3. Built-in Function Modules").unwrap_or(0)..].to_string();
+    let undescribed = |names: Vec<&str>| -> String {
+        let mut rest: Vec<&str> = names.into_iter().filter(|n| !table.contains(&format!("{n}("))).collect();
+        rest.sort_unstable();
+        rest.dedup();
+        code_list(&rest)
+    };
+    md.push_str("Functions this table does not describe, by name only:\n\n");
+    md.push_str(&format!("- core: {}\n", undescribed(physure_script::reserved::CORE_FUNCTIONS.to_vec())));
+    for domain in ["calc", "array", "plot"] {
+        md.push_str(&format!("- `{domain}`: {}\n", undescribed(physure_script::builtins::domain_members(domain).expect("a built-in module").to_vec())));
+    }
+    md.push_str("\n");
     md.push_str("#### Definite integrals\n\n");
     md.push_str("`integral(expr, var, a, b)` (after `use integral from calc`) is the definite integral of `expr` over `var` from `a` to `b`; `integral(expr, var)` is the symbolic antiderivative.\n\n");
     md.push_str("- **Bounds**: a number, a quantity, `\"inf\"` or `\"-inf\"`, or a name or an expression written as text (`pi`, `\"pi/2\"`, `\"bohr_radius\"`, a variable of the program). A name that resolves to nothing is an error, never 0. A quantity bound makes `var` a quantity of that unit; the other bound must have the same dimension, or be a plain `0` or an infinity. A temperature point or a level is not a bound.\n- **Names**: the integrand sees the program's variables (and a function's parameters). A free name resolves as everywhere in PHS (section 1.5): a variable, `pi`, a constant of the catalog, a unit; any other name is an error.\n- **Result**: a quantity in (unit of `expr`) times (unit of `var`) whenever a unit or an uncertainty is involved, otherwise a number. With `v = 3 m/s`, `integral(\"v\", \"t\", 0 s, 1 h)` is `10800 m`.\n- **Uncertainty** propagates, from the program's uncertain variables and from uncertain bounds, and the result stays correlated with them.\n- **Method**: the closed form `F(b) - F(a)` when the symbolic engine has an antiderivative *and* the quadrature confirms it, so a closed form that jumps across a pole is refused (`integral(\"x^(-2)\", \"x\", -1, 1)` is an error, not -2). Otherwise tanh-sinh quadrature with an error estimate: accepted when two successive levels agree within a relative 1e-12 of max(|I|, the integral of |f|), from level 4 on, with at most 20000 samples per piece. An infinite end is mapped by x = c ± (1 - u)/u.\n- **Refused, not guessed**: a singularity at a non-zero end (`1/sqrt(1-x)` on [0, 1]: substitute so that it sits at 0), a jump or a kink inside the interval (split the interval there), `sin(1/x)` next to 0, an integrand that decays too slowly towards an infinite end. An integrand that cannot be evaluated, or is not finite, at a sample is an error.\n- **Known failure mode**: a peak much narrower than the spacing of the first levels' samples is never sampled, and every level agrees on a wrong value: a Gaussian of width 1e-4 at x = 0.3 on [0, 1] integrates to a confident 0. Split the interval around a known peak.\n\n");
@@ -670,29 +695,33 @@ fn generate_language_docs_md() -> String {
 
     md.push_str("---\n\n");
     md.push_str("## 4. Physical Units & Aliases Registry\n\n");
-    md.push_str("| Symbol / Alias | Category | Base SI Dimensions |\n");
-    md.push_str("| :--- | :--- | :--- |\n");
+    let mut bases: Vec<&String> = registry.base_units.keys().collect();
+    bases.sort();
+    md.push_str(&format!("The base units are {}. A unit symbol takes an SI prefix or its spelled-out form (`kPa`, `mm`, `µs`, `kilometer`) unless the catalog marks it `noprefix`. The table lists the derived units and the aliases of the catalog; its dimension column prints the base units of a unit, so it does not tell a level (`dB`, `pH`) from a plain ratio or a temperature point (`degC`) from `K`: `phs unit <symbol>` gives the dimension, the kind and whether the unit is linear.\n\n", code_list(&bases.iter().map(|b| b.as_str()).collect::<Vec<_>>())));
+    md.push_str("| Symbol / Alias | Base SI Dimensions |\n");
+    md.push_str("| :--- | :--- |\n");
 
     let mut keys: Vec<&String> = registry.derived_units.keys().collect();
     keys.sort();
     for name in keys {
         let unit = &registry.derived_units[name];
-        let meta = registry.unit_meta.get(name);
-        let category = meta.and_then(|m| m.category.as_deref()).unwrap_or("Derived");
         let dim = unit.base_repr();
-        md.push_str(&format!("| `{}` | {} | `{}` |\n", name, category, if dim.is_empty() { "dimensionless".into() } else { dim }));
+        md.push_str(&format!("| `{}` | `{}` |\n", name, if dim.is_empty() { "dimensionless".into() } else { dim }));
     }
 
     let mut alias_keys: Vec<&String> = registry.aliases.keys().collect();
     alias_keys.sort();
     for alias in alias_keys {
         let target = &registry.aliases[alias];
-        md.push_str(&format!("| `{}` | Alias -> `{}` | - |\n", alias, target));
+        if target != alias {
+            md.push_str(&format!("| `{}` | alias of `{}` |\n", alias, target));
+        }
     }
 
     md.push_str("\n---\n\n");
     md.push_str("## 5. Greek Letters & Mathematical Symbols\n\n");
-    md.push_str("| Symbol | LaTeX / Name Aliases | Description |\n");
+    md.push_str("Greek letters are ordinary characters of a name. The second column is what the editor offers when you type the name or the LaTeX form (the completions of `physure-lsp`); those spellings are not names of the language (`delta` and `Δ` are two variables, `\\delta` is a parse error). The language itself reads `π` (`pi`), `Ω` (ohm), `σ` and `±` (in `+/- 2 σ`), `ν` (after an uncertainty, the degrees of freedom) and `∞` (infinity).\n\n");
+    md.push_str("| Symbol | Editor completion | Description |\n");
     md.push_str("| :--- | :--- | :--- |\n");
     md.push_str("| `Δ` | `delta`, `Delta`, `\\delta` | Difference / Variation / Change |\n");
     md.push_str("| `σ` | `sigma`, `\\sigma` | Standard deviation / Uncertainty / Stress |\n");
@@ -710,7 +739,7 @@ fn generate_language_docs_md() -> String {
     md.push_str("| `τ` | `tau`, `\\tau` | Torque / Time constant |\n");
     md.push_str("| `ϕ` | `phi`, `\\phi` | Magnetic flux / Phase |\n");
     md.push_str("| `ψ` | `psi`, `\\psi` | Wavefunction |\n");
-    md.push_str("| `ω` | `omega`, `\\omega` | Lowercase Angular frequency |\n");
+    md.push_str("| `ω` | `\\omega` | Lowercase Angular frequency |\n");
     md.push_str("| `∞` | `infinity`, `\\infty` | Infinity symbol |\n");
     md.push_str("| `±` | `+/-`, `\\pm` | Plus-minus uncertainty |\n");
 
@@ -718,7 +747,7 @@ fn generate_language_docs_md() -> String {
     md.push_str("## 6. Transpilation & Integration Targets\n\n");
     md.push_str("Physure scripts (`.phs`) can be transpiled natively into high-performance target code:\n\n");
     md.push_str("```bash\n");
-    md.push_str("# Transpile to Python with NumPy & SciPy\n");
+    md.push_str("# Transpile to Python (the generated code uses the physure package)\n");
     md.push_str("phs transpile script.phs --target python --output script.py\n\n");
     md.push_str("# Transpile to Rust\n");
     md.push_str("phs transpile script.phs --target rust --output main.rs\n\n");

@@ -82,6 +82,8 @@ phs spec --json > docs/phs_schema.json
 
 ## 2. Native MCP Server (`phs mcp`)
 
+(Shipped as four tools, `evaluate`, `check`, `convert` and `describe_unit`, and the resource `phs://language`; the tool names below are the proposal's.)
+
 Implement a `phs mcp` subcommand that runs a server using the **Model Context Protocol (MCP)** for AI coding agents:
 
 ### Exposed MCP Tools:
@@ -110,6 +112,8 @@ To ensure that the syntax documentation for LLMs remains **100% synchronized** w
 
 ## 4. Standard System Prompt Template for LLMs/SLMs (`docs/PHS_LLM_SYSTEM_PROMPT.md`)
 
+The template is the proposal's text and does not cover everything the language now refuses (a zero needs a unit, conditions are Bool, unbound names are errors, reserved names, temperature points and intervals); `PHYSURE_LANGUAGE_GUIDE.md` (sections 1.1, 1.5 and 1.7) is the current reference. An asymmetric uncertainty (`+/- (0.5, 0.4)`) parses but cannot be evaluated yet, so the template no longer teaches it.
+
 ````markdown
 # PHS (Physure Script) Language Specification for AI Assistants
 
@@ -120,7 +124,6 @@ You are an expert generator of Physure Script (PHS) code. Follow these strict ru
   `pressure = 100.0 kPa`
   `velocity = 25.0 m / s`
 - Measurement uncertainty: `g = 9.81 +/- 0.05 m / s ^ 2`.
-- Asymmetric uncertainty: `d = 12.3 +/- (0.5, 0.4) pb`.
 - Degrees of freedom of a standard uncertainty: `v = 10.003 +/- 0.002 dof 9 V` (`ν 9` and `dof inf` also work;
   not with an asymmetric pair or `sigma`). `dof(v)` is the effective degrees of freedom of any result
   (Welch–Satterthwaite), `coverage_factor(v, 0.95)` the Student-t factor for a coverage probability,
