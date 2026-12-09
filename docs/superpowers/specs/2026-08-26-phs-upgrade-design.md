@@ -1,5 +1,7 @@
 # `phs upgrade`: self-updating CLI
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit 5d7b4e96, `physure-cli/src/upgrade.rs`). Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 `phs` has no way to update itself today — a user has to know to re-run `scripts/install.ps1`/

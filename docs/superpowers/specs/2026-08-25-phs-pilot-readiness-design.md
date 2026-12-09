@@ -1,5 +1,7 @@
 # PHS training pilot: closing the remaining Fase 0 items
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: merge abb9ed2a, PR #62). Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 An earlier session-artifact roadmap ("PHS Rollout Roadmap") laid out four phases for

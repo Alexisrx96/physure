@@ -1,7 +1,8 @@
 # PHS Execution Context — Proposal
 
+> **Status (2026-12-09):** Proposal, not built: no `PhsContext` exists in `physure-script`; the TODO in `physure-script/src/interpreter/mod.rs` still points here. Historical record: the code and CHANGELOG are the source of truth.
+
 > **Date:** 2026-08-02
-> **Status:** Proposed — not implemented, nothing scheduled
 > **Affects:** `physure-script` (grammar, interpreter, codegen), `physure-cli` (REPL), `physure-lsp`
 > **Does not affect:** `physure-core` — the primitive it needs already exists
 

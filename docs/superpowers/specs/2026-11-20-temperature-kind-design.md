@@ -1,5 +1,7 @@
 # The third state of a temperature: point, interval, unknown
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commits c667ae2a and 70083d18; CHANGELOG [0.5.0]). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-20. Branch: `docs/post-release-0.4.0`. Owner's rule (2026-11-20): follow what is physically correct. Follows `2026-11-20-interval-flag-design.md`. Spec and plan in one document.
 
 ## 1. The problem

@@ -1,7 +1,8 @@
 # One rule for how a unit is shown (F5) — design
 
+> **Status (2026-12-09):** Shipped in 0.4.0 (evidence: commit 5e6e2663, the unit display rule F5). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** approved by the maintainer on 2026-10-30 (the three decisions below), implemented on `feat/unit-display-rule`.
 **Base:** local `main` @ `bf873c2`
 **Follows:** the draft `2026-10-30-draft-unit-display-rule.md` (finding F5 of `2026-10-30-post-a1-inventory.md`).
 

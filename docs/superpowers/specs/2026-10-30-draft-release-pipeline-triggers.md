@@ -1,6 +1,7 @@
 # Draft: a release that does not need undocumented manual steps (F4)
 
-**Status:** DRAFT, not approved. Source: finding F4 of `2026-10-30-post-a1-inventory.md`. PR #70 already corrects the `release` skill; this draft is about changing the pipeline so the skill can say less.
+> **Status (2026-12-09):** Superseded by `2026-10-30-release-pipeline-triggers-design.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## Problem
 

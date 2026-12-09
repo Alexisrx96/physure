@@ -1,6 +1,7 @@
 # Draft: a conformance contract for the Java and WASM bindings (F3)
 
-**Status:** DRAFT, not approved. Source: finding F3 of `2026-10-30-post-a1-inventory.md`.
+> **Status (2026-12-09):** Superseded by `2026-10-30-binding-conformance-design.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## Problem
 

@@ -1,7 +1,8 @@
 # Track D — Incremental LSP Evaluation Design Spec
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit 859c8364, `physure-lsp` incremental evaluation). Cross-file incremental analysis is still open (docs/ROADMAP.md). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date**: 2026-08-14
-**Status**: Approved
 **Subsystem**: `physure-lsp`
 
 ---

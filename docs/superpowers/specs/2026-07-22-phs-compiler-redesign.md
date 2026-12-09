@@ -1,7 +1,8 @@
 # PHS DSL Compiler & Multi-Target Transpiler Specification
 
+> **Status (2026-12-09):** Shipped in 0.2.3 (evidence: commit ffe6e55a: `physure-script/src/phs.pest`, the resolver, the interpreter and the transpilers). The targets have grown since the spec: Python, Rust, Java, JavaScript/TypeScript, plus `.proto` and `.md` exports (`physure-script/src/codegen/`). Historical record: the code and CHANGELOG are the source of truth.
+
 > **Date:** 2026-07-22  
-> **Status:** Approved  
 > **Target Package:** `physure-script` (Rust crate in `physure` workspace)
 
 ---

@@ -1,5 +1,7 @@
 # Unit holes: `max`, `min`, `vector`, `linspace`, `round`
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commit 5e5187d5; CHANGELOG [0.5.0]). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-17. Branch: `docs/post-release-0.4.0`. Decision of the owner on 2026-11-17: the elements of a vector share one dimension; the rest follows the rule of the house, **a wrong answer with a confident unit is worse than an exception**.
 
 ## 1. The holes (measured on 2026-11-17 with `phs eval`)

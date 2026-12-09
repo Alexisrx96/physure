@@ -1,5 +1,7 @@
 # Notation layer: Unicode scientific notation (grammar improvements, Phase 1)
 
+> **Status (2026-12-09):** Superseded: the Python MKML grammar this spec describes (`physure/ext/grammar.py`) was deleted in commit 72eb5b87 (0.2.4); PHS is now implemented in Rust (`physure-script`). Historical record: the code and CHANGELOG are the source of truth.
+
 ## Naming
 
 The language implemented by `physure/ext/grammar.py` is **Physure Meta-Lang (MKML)**,

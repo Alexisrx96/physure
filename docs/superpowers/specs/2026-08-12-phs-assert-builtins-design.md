@@ -1,5 +1,7 @@
 # PHS `assert` / `exact_assert` builtins
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit 1e6c6469, `Quantity::phs_assert` and `phs_exact_assert`). `assert(cond, msg)` was added later by `2026-08-26-phs-boolean-logic-and-assertions-design.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 There is no way today for a `.phs` script to declare "this computed value must equal

@@ -1,6 +1,7 @@
 # Validador científico externo de Physure
 
-**Estado:** propuesta para aprobación  
+> **Status (2026-12-09):** Shipped outside this repository: the validator was built as the separate repository `physure-crucible` (47 commits on 2026-12-09). The body is in Spanish and says "proposal"; it is the original proposal. The first-gate plan is `docs/superpowers/plans/2026-10-30-physure-crucible-first-gate.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 **Fecha:** 2026-10-30  
 **Nombre recomendado del futuro repositorio privado:** `physure-crucible`  
 **Ubicación acordada:** `D:\Projects\physure-crucible`

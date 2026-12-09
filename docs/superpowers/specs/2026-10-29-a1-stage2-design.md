@@ -1,7 +1,8 @@
 # A1, stages 2 and 3 — replacing Python's unit classes — design
 
+> **Status (2026-12-09):** Shipped in 0.3.0, all steps 1 to 6e and the cleanup (evidence: commits 1bea39e5 to 19e27c23; the outcome of each step is recorded in this file). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-29
-**Status:** approved by the maintainer on 2026-10-29 (the three decisions of the last section were taken as recommended); step 1 is planned, the others are planned when they come up
 **Base:** local `main` @ `fb08c08` (A1 stage 1 complete: stages 0, 1a, 1b, 1c and 1d merged, not yet on `origin/main`)
 **Follows:** `2026-10-27-a1-rust-owned-unit-algebra-design.md`, whose stage 2 ("`Dimension` and `CompoundUnit`") and stage 3 ("`UnitSystem`") this refines.
 

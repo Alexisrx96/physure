@@ -1,5 +1,7 @@
 # PHS → JS/TS codegen target
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit 8bcc7c18), but the emitted API changed in 0.5.0 (audit T19, commit d9fda268, CHANGELOG [0.5.0] Fixed): `Quantity.of(...)` and `.getValue()` as written in this spec are not the API of the npm package. Read `physure-script/src/codegen/js.rs` for what is emitted. Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 `physure-script`'s `codegen` module already transpiles PHS programs to Python, Rust, and Java (`physure-script/src/codegen/{python,rust,java}.rs`, dispatched via `Target` in `mod.rs`). Each target assumes a real runtime library is available to the generated code: Python imports the published `physure` PyPI package, Java imports the published `com.physure.*` Maven classes, Rust uses the `physure_core` crate.

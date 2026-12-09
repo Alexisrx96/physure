@@ -1,7 +1,8 @@
 # A validation surface for agents and language models (N5) — design
 
+> **Status (2026-12-09):** Shipped in 0.4.0, N5a, N5b and N5c (evidence: commits e7db48fa `Limits` and the sandbox, 5849272c the report, 0888f1ba `phs mcp`). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** approved by the maintainer ("do it", 2026-10-30) after the design below was presented in chat; N5a and N5b merged into local main; N5c (`phs mcp`) built on `feat/phs-mcp`. N5 is complete.
 **Base:** local `main` @ `b3e83f4`
 **Follows:** the draft `2026-10-30-draft-llm-validation-surface.md` (next step N5 of `2026-10-30-post-a1-inventory.md`), which builds on `docs/LLM_SLM_SYNTAX_EXPOSURE_SPEC.md`.
 

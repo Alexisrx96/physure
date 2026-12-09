@@ -1,7 +1,8 @@
 # Units out of the way of `torch.compile` (N4) — design
 
+> **Status (2026-12-09):** Partly shipped: the measurement and the graph-break gate in 0.4.0 (evidence: commits c0aaa52e and a79a48b1); stage S2 is parked on purpose (docs/ROADMAP.md, Not planned). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** approved by the maintainer ("Proceed", 2026-10-30) as three stages. S1 was tried and **did not move the counts** (see "S1 outcome"); what is built is the measurement and the gate. The benchmark (below) shows the breaks are not the bottleneck, so S2 is parked.
 **Base:** local `main` @ `0747d64`
 **Follows:** the draft `2026-10-30-draft-jit-trace-time-units.md` (next step N4 of `2026-10-30-post-a1-inventory.md`).
 

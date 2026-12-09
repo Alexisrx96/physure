@@ -1,6 +1,7 @@
 # Draft: static dimensional checking of PHS (N2)
 
-**Status:** DRAFT, not approved. Source: next step N2 of `2026-10-30-post-a1-inventory.md`.
+> **Status (2026-12-09):** Superseded by `2026-10-30-static-dimension-checking-design.md`; its "where things stand" section is the 2026-10-30 state (the CLI has since gained `phs check`). Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## Where things stand
 

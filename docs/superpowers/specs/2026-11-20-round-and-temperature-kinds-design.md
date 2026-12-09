@@ -1,5 +1,7 @@
 # `round` overflow and dof, and a temperature point against an interval
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commit ee6cdd30; CHANGELOG [0.5.0]). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-20. Branch: `docs/post-release-0.4.0`. Approved by the owner on 2026-11-20 after the measurements below. Spec and plan in one document (the change is small).
 
 ## 1. Measured (2026-11-20, `phs eval`)

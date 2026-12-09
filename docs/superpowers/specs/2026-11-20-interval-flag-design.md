@@ -1,5 +1,7 @@
 # The `interval` flag of the catalog
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: CHANGELOG [0.5.0], "The `interval` flag of the catalog"), but the per-unit `interval` bool became `TemperatureKind` (commit 70083d18, `2026-11-20-temperature-kind-design.md`). Read that spec first. Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-20. Branch: `docs/post-release-0.4.0`. Approved by the owner on 2026-11-20, with the addition that converting a point to an interval unit is an error. Spec and plan in one document.
 
 ## 1. The problem

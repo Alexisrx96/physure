@@ -1,6 +1,7 @@
 # `phs conf`: freezing the whole configuration — design
 
-**Status:** design approved section by section by the user on 2026-11-07; this document is the written spec awaiting their review.
+> **Status (2026-12-09):** Partly shipped: Phases 1 to 4 in 0.4.0 (evidence: CHANGELOG [0.4.0]; commit 2d480fd7, Phase 4 done); Phase 5 (Python, WebAssembly and Java under a frozen file) is open (docs/ROADMAP.md section 4). Historical record: the code and CHANGELOG are the source of truth.
+
 **Scope of this spec:** the mechanism and its first four phases of work (§11). Each phase gets its own implementation plan.
 
 ## 1. Why

@@ -1,5 +1,7 @@
 # GUM-style correlated precision for uncertain quantities
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit e7af9e32). The display rules it introduces became `[Settings]` keys in 0.4.0 (CHANGELOG [0.4.0], Phase 4 of the configuration freeze). Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 `Quantity`'s `Display` impl (`physure-core/src/quantity.rs:105`) formats a magnitude and its

@@ -1,6 +1,7 @@
 # Draft: extracting the symbolic engine from `physure-script` (N3)
 
-**Status:** DRAFT, not approved. Source: next step N3 of `2026-10-30-post-a1-inventory.md`. The proposal came from an outside review of the repository; this draft keeps what the code supports and corrects what it does not.
+> **Status (2026-12-09):** Superseded by `2026-10-30-symbolic-extraction-measurement.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## What the code says
 

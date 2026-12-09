@@ -1,5 +1,7 @@
 # Structural grammar: user-defined functions, typed params, `let`, display-text blocks (MKML Phase 2, slice 2)
 
+> **Status (2026-12-09):** Shipped in 0.1.9 (merge dd7e8f20, PR #38), then superseded: the Python MKML grammar was deleted in commit 72eb5b87 (0.2.4); PHS is now implemented in Rust (`physure-script`). Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 `physure/ext/grammar.py` currently supports variable assignment (`x = 5 m`) and a fixed table

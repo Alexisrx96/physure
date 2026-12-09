@@ -1,5 +1,7 @@
 # Python: NumPy never strips units silently; `==` and `hash` agree
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commit a9337cab; CHANGELOG [0.5.0], "Upgrading from 0.4.x": `==`, `hash` and the NumPy warnings). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-21. Branch: `docs/post-release-0.4.0`. Approved by the owner on 2026-11-21 with the condition that explicit use must remain possible ("it may not feel native, but at least unexpected errors are reduced"): stripping units on request works (with a warning that says what was lost) and there is a documented explicit, silent way; an error only where nothing can be preserved. Spec and plan in one document.
 
 Project invariant (CLAUDE.md): never silently drop a dimension, a conversion factor or an uncertainty; if an operation cannot preserve them, raise.

@@ -1,5 +1,7 @@
 # Unit parser: don't split digit-suffixed alias names as a zero exponent
 
+> **Status (2026-12-09):** Shipped in 0.2.0 (evidence: commit 9ce191df). The SymPy fallback parser it compares with was deleted in A1 step 6a (commit 652ab67, 0.3.0). Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 Auditing native-Rust-parser/sympy-fallback parity (per user request) surfaced a real correctness

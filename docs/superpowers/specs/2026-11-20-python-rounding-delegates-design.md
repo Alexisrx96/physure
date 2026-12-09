@@ -1,5 +1,7 @@
 # Python `round`, `floor`, `ceil`, `trunc` delegate to the core
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commit 8bd6c800; CHANGELOG [0.5.0]). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-20. Branch: `docs/post-release-0.4.0`. Standing rule of the project: Python has no implementation of its own; when it and the Rust core differ, Rust wins and the change goes in the changelog. The owner chose this item on 2026-11-20 ("vamos con round"). Spec and plan in one document.
 
 ## 1. The problem (measured by the final review of 2026-11-20)

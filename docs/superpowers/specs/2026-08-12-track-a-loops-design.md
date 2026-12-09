@@ -1,7 +1,8 @@
 # Track A — Loops Design Spec (`ForExpr` & `Statement::While`)
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit e8d0b248, PR #57; CHANGELOG [0.2.4]). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date**: 2026-08-12  
-**Status**: Approved (Updated with Large-Scale Iteration & Capacity Allocation)  
 **Subsystem**: `physure-script` (Grammar, AST, Interpreter, Codegen)
 
 ---

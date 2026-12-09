@@ -1,7 +1,8 @@
 # A1 — Rust owns the unit algebra — design
 
+> **Status (2026-12-09):** Shipped in 0.3.0 (CHANGELOG [0.3.0]; last A1 commit 19e27c23), with a different end state: `CompoundUnit`, `Dimension`, `BaseExponentEntity`, `UnitSystem` and `UnitSystemBuilder` were kept as thin Python wrappers over the core, not deleted. `2026-10-29-a1-stage2-design.md` and the outcome sections record what was built. Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-27
-**Status:** design approved section by section by the maintainer; spec awaiting review
 **Base:** local `main` @ `0ac08a3` (PR-1, PR-2 and PR-3 of the repo-hygiene work merged, not yet on `origin/main`)
 **Follows:** `2026-10-27-repo-hygiene-onboarding-design.md` (this is its deferred item A1)
 

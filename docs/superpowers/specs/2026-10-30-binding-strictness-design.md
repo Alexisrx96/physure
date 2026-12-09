@@ -1,7 +1,8 @@
 # A stricter test of the Java and WASM bindings — findings and design
 
+> **Status (2026-12-09):** Shipped in 0.4.0 (evidence: commit da176ce7; the Java and WebAssembly tests it adds run in `.github/workflows/bindings.yml`). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** done on `test/bindings-strict`, at the maintainer's request ("increase the tests to identify any bug or issue; be more strict with Java and WASM"). Nothing here has run in CI yet.
 **Base:** local `main` @ `5d57444` plus `test/java-lts-matrix` and `fix/java-registry-handle` (this branch is stacked on them).
 **Follows:** `2026-10-30-binding-conformance-design.md` (F3), whose contract tested unit exponents and scales only.
 

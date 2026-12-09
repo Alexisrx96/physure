@@ -1,6 +1,7 @@
 # Draft: the layering exceptions that outlived A1 (F2)
 
-**Status:** DRAFT, not approved. **Partly implemented** on the branch `refactor/a1-layering-exceptions` (two commits): option B for all records, and option C for #2 and #4. Source: finding F2 of `2026-10-30-post-a1-inventory.md`. Related: section "A2b: honest names" of `2026-10-27-a2-layering-contract-design.md`.
+> **Status (2026-12-09):** Shipped in 0.3.0 (finding F2: the unit-string parser moved to `domain/measurement/unit_text.py`); `physure-python/tests/core/import_layers.toml` has fewer exceptions than the seven records below. A2b is not built (see `2026-10-27-a2-layering-contract-design.md`). Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## Problem
 

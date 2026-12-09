@@ -1,7 +1,8 @@
 # PHS evaluation on a registry's own unit catalog — design
 
+> **Status (2026-12-09):** Shipped in 0.4.0 as option B, a scoped catalog (evidence: commits 3211f27e and bf873c2f); where the code differs from the proposal, the "As built" section says so. Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** implemented as option B (a scoped catalog) on `feat/scoped-unit-catalog`, after the maintainer's go-ahead. Written after the strictness pass (`2026-10-30-binding-strictness-design.md`), whose "not fixed" list it closes. Where the implementation differs from what is proposed below it is said in "As built".
 **Affects:** `physure-core` (`units/parser.rs`, `units/conf.rs`), `physure-script` (`parser/quantities.rs`), the Java and WASM bindings. Does not change any public signature in the recommended option.
 
 ## The problem

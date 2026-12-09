@@ -1,7 +1,8 @@
 # Repo hygiene and contributor onboarding — design
 
+> **Status (2026-12-09):** Shipped in 0.3.0 (evidence: merge a5296d29, PR-1, PR-2 and PR-3). Its deferred items A1 and A2 have their own specs. Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-27
-**Status:** design approved by the maintainer; spec awaiting review
 **Base:** `origin/main` @ `755ae97` (local `main` is 4 release commits behind and is not touched)
 
 ## Goal

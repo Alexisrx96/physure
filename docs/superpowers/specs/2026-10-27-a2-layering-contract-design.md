@@ -1,7 +1,8 @@
 # A2 — an enforced layering contract, then honest package names — design
 
+> **Status (2026-12-09):** Partly shipped: A2a in 0.3.0 (evidence: commits 068c9bc5 to 84a6d4b8, PRs A to D). A2b (honest names for `core`, `domain` and `application`) was never built. Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-27
-**Status:** design approved section by section by the maintainer (the naming decision was delegated, see below); spec awaiting review
 **Base:** local `main` @ `b026d88` (repo-hygiene PR-1/2/3 and A1 Stage 0 merged, not yet on `origin/main`)
 **Follows:** `2026-10-27-repo-hygiene-onboarding-design.md` (this is its deferred item A2) and `2026-10-27-a1-rust-owned-unit-algebra-design.md`
 

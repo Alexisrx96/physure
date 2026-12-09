@@ -1,7 +1,8 @@
 # Static dimensional checking of PHS (N2) — design
 
+> **Status (2026-12-09):** Partly shipped: tiers T1 to T3 in 0.4.0 (evidence: commit ef280047, `physure-script/src/check.rs`, `phs check`); T4 (generated code without units, needing a typed IR) is not built. Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** tiers T1 to T3 implemented on `feat/static-dimension-check`, after the maintainer's two decisions below; T4 (generated code without units) is not started.
 **Base:** local `main` @ `5e6e266`
 **Follows:** the draft `2026-10-30-draft-static-dimension-checking.md` (next step N2 of `2026-10-30-post-a1-inventory.md`).
 

@@ -1,5 +1,7 @@
 # Python: converting an uncertain array keeps its correlation
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commit 9beca030; CHANGELOG [0.5.0]). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-23. Branch: `docs/post-release-0.4.0`. Approved by the owner on 2026-11-23 ("Cerramos el punto 2 antes del merge"). Spec and plan in one document. Follows `2026-11-22-python-dot-cross-uncertainty-design.md`, whose review found it.
 
 ## 1. The problem (measured 2026-11-22 by the dot/cross implementer)
