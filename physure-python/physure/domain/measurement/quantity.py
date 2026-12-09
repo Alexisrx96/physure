@@ -4,7 +4,7 @@ This module contains the `Quantity` class, which bundles a numerical value
 (magnitude), a `CompoundUnit`, and an optional `Uncertainty`. It is the central
 object that users interact with. The class overloads arithmetic, comparison,
 and other operators to provide intuitive, unit-aware calculations, automatic
-    error propagation, and seamless integration with various backends.
+error propagation, and seamless integration with various backends.
 """
 
 from __future__ import annotations
@@ -232,6 +232,17 @@ class Quantity(
     Generic[ValueType, UncType, UnitType],
 ):
     """Represents a physical quantity with magnitude, unit, and uncertainty.
+
+    Behaviour notes (details in the docstrings of the methods named):
+
+    - `==` and `hash` compare the coherent value (`__eq__`, `__hash__`).
+    - `float(q)` drops the unit and warns with `UnitStrippedWarning`
+      (`__float__`).
+    - `np.asarray(q)` is an object array (`__array__`).
+    - A temperature is a point (`degC`) or an interval (`delta_degC`); see
+      `to` for what converts between them.
+    - Degrees of freedom: `with_dof`, `dof`, `coverage_factor`, `expanded`.
+    - Products: `dot`, `cross`.
 
     Examples:
         >>> from physure import Q_
@@ -497,7 +508,11 @@ class Quantity(
         )
 
     def simplify(self) -> Quantity:
-        """Simplifies the unit of the quantity into the system's preferred form."""
+        """Expresses the quantity in base units: `N` becomes `kg·m/s²`.
+
+        It does not choose a derived name: `J/s` becomes `kg·m²/s³`, not `W`
+        (use `to("W")` to ask for one). `to_base_units()` gives the same unit.
+        """
         new_unit = self.unit.simplify(self.system)
         return self.to(new_unit)
 
@@ -1558,6 +1573,25 @@ class Quantity(
         equivalencies: Any = None,
     ) -> Quantity[ValueType, UncType, UnitType]:
         """Converts the quantity to a different unit or moves to a device.
+
+        Temperatures follow the point/interval rule: a point (`20 degC`)
+        converted to `K` stays a point, an interval is converted by its
+        scale, and a point cannot be converted to an interval (`delta_degC`):
+        use the difference of two points (`T2 - T1`) for that. A level
+        (`dB`) converts through the logarithm of the ratio.
+
+        Args:
+            target_unit: The unit to convert to, as a string or a
+                `CompoundUnit`. A device string (`"cpu"`, `"cuda"`) moves the
+                quantity to that device instead.
+            equivalencies: Keyword-only. A list of equivalencies (or a
+                callable) used when the dimensions differ, such as
+                `physure.spectral()`.
+
+        Raises:
+            IncompatibleUnitsError: The dimensions differ and no equivalency
+                bridges them, or a temperature point is converted to an
+                interval.
 
         Examples:
             >>> from physure import Q_

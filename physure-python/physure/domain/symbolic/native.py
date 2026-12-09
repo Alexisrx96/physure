@@ -1,11 +1,12 @@
 # physure/domain/symbolic/native.py
-"""Pure-Python fallback for the native symbolic-math AST (`physure._core.Expr`).
+"""Pure-Python reference implementation of the symbolic-math AST.
 
-Mirrors `physure._core/src/symbolic.rs` node-for-node: build, simplify, and
-differentiate expressions with physical-dimension checks threaded through
-every operator (roadmap `docs/symbolic_math_roadmap.md` §2-§6). `PyExpr` is
-always available for explicit fallback testing; `Expr` resolves to the Rust
-engine when `physure._core` is importable, else falls back to `PyExpr`.
+Its node classes mirror the Rust engine (`physure-script/src/symbolic/`):
+build, simplify, and differentiate expressions with physical-dimension checks
+threaded through every operator (roadmap `docs/symbolic_math_roadmap.md`
+§2-§6). It is kept for the tests (`PyExpr`) and for the symbolic-regression
+search (`SymbolicRegressor` builds on its node classes). `Expr` is always
+`physure._core.Expr`: there is no fallback to `PyExpr`.
 """
 
 from __future__ import annotations
@@ -910,7 +911,7 @@ def simplify(node: Node) -> Node:
 
 
 class PyExpr:
-    """Pure-Python mirror of `physure._core.Expr`'s public surface."""
+    """Pure-Python mirror of `physure._core.Expr`'s public surface (tests only)."""
 
     __slots__ = ("node",)
 

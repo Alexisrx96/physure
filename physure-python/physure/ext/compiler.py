@@ -45,8 +45,17 @@ def compile_physics_model(
     returns a callable that operates on raw floats with no per-call unit
     overhead.
 
+    Args:
+        func: The formula, written with plain arithmetic on its arguments.
+        input_units: The unit of each parameter of `func`, by name.
+        output_unit: The unit the result must have.
+        target: Reserved and ignored: the kernel is a baked Python function
+            whatever its value (`"llvm"` selects nothing).
+
     Raises:
-        DimensionalError: `func` combines mismatched units internally.
+        TypeError: `func` combines mismatched units internally (the error is
+            `physure._jit.tracer.DimensionalError`, a `TypeError`, which is
+            not exported publicly), or returns something that was not traced.
         ValueError: the traced output unit doesn't match `output_unit`.
 
     >>> def drag_force(density, velocity, area, drag_coeff):

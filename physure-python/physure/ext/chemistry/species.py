@@ -1,11 +1,12 @@
 """Chemical species: formula parsing and molar mass (roadmap §3.1).
 
 Pure-Python, zero-dependency: a compact IUPAC standard-atomic-weight table
-plus a regex/stack formula parser. Molar mass uncertainty combines each
-element's tabulated uncertainty in quadrature, weighted by atom count.
+(the 2013 values, see below) plus a regex/stack formula parser. Molar mass
+uncertainty combines each element's tabulated uncertainty in quadrature,
+weighted by atom count.
 
 References:
-    - IUPAC Atomic Weights 2021: Meija, J. et al. (2016). Atomic weights of the
+    - IUPAC Atomic Weights 2013: Meija, J. et al. (2016). Atomic weights of the
       elements 2013. Pure and Applied Chemistry, 88(3), 265-291.
       DOI: https://doi.org/10.1515/pac-2015-0305
     - GUM Uncertainty Quadrature: JCGM 100:2008 / ISO/IEC Guide 98-3:2008 §5.1.
@@ -21,7 +22,12 @@ from physure.core.formatting import subscript_to_ascii
 if TYPE_CHECKING:
     from physure.domain.measurement.quantity import Quantity
 
-# IUPAC 2021 standard atomic weights: symbol -> (mass g/mol, abs. uncertainty).
+# IUPAC standard atomic weights, the 2013 table (Meija et al. 2016; not the
+# 2021 report an earlier label claimed): symbol -> (mass g/mol, abs.
+# uncertainty). The Rust core's default edition is `standard-2024` (CIAAW
+# 2024, docs/atomic_weights.md) and some values differ (Zr, Gd, Lu, H), so a
+# molar mass here can differ from the one the core and PHS give until Python
+# delegates to the core.
 # For elements with no stable isotopes (uncertainty not meaningful), the mass
 # of the longest-lived known isotope is used with uncertainty 0.0.
 ATOMIC_WEIGHTS: dict[str, tuple[float, float]] = {

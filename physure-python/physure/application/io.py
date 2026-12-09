@@ -15,12 +15,18 @@ def save_state(
 ) -> None:
     """Saves the current application state to a file.
 
-    Currently saves:
-    - The active CovarianceStore (including all variable correlations).
+    The state is the active CovarianceStore (with the correlations between
+    variables) and a format version. The Rust store is not picklable today:
+    while a store is active (any array quantity with uncertainty, or inside
+    `PhysureContext()`), this raises `TypeError`. It succeeds only when no
+    store is active, and then saves `None` in its place.
 
     Args:
         filepath: Path to the output file.
         protocol: Pickle protocol version.
+
+    Raises:
+        TypeError: A covariance store is active and cannot be pickled.
     """
     path = Path(filepath)
     # Use active store fallback logic
@@ -39,7 +45,9 @@ def save_state(
 def load_state(filepath: str | Path) -> None:
     """Loads application state from a file.
 
-    Restores the CovarianceStore to the active context.
+    Restores the CovarianceStore to the active context, if the file holds
+    one. Since `save_state` cannot write a store today, a file it wrote holds
+    none and loading it leaves the active store unchanged.
 
     Warning:
         This uses :mod:`pickle`. Unpickling a file can execute arbitrary

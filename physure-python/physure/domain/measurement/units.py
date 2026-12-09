@@ -201,9 +201,11 @@ class CompoundUnit(  # pyright: ignore[reportUnsafeMultipleInheritance]
     def as_interval(self) -> CompoundUnit:
         """This unit standing for a temperature interval, whatever its symbols say.
 
-        The core's arithmetic makes the sum of a kelvin and an interval an
-        interval, still written `K` (`1 K + 5 delta_degC`), and a point minus a
-        point one too: the unit carries the core's flag (`interval`), which
+        The core's arithmetic makes the sum of two intervals an interval
+        (`5 delta_degC + 5 delta_degC`), and a point minus a point one too,
+        still written `K` (`20 degC - 10 degC` is `10 K`): a plain kelvin plus
+        an interval stays a plain kelvin of unknown kind. The unit carries
+        the core's flag (`interval`), which
         `UnitRegistry.expand` keeps, so a point does not compare with it nor
         convert to it. It equals the unit it was made from: the flag says
         what kind of temperature a number is, not what unit it is in.
@@ -296,7 +298,15 @@ class CompoundUnit(  # pyright: ignore[reportUnsafeMultipleInheritance]
             raise _python_error(error, self, self) from error
 
     def kind(self, system: UnitSystem) -> str:
-        """Determines if the unit is 'absolute' (Point) or 'delta' (Vector)."""
+        """The kind of the unit: 'absolute' or 'delta'.
+
+        It is `'absolute'` only for a scale with a zero point (`degC`,
+        `degF`); every other unit (`m`, `K`, `N`, `dB`, `delta_degC`) is
+        `'delta'`.
+
+        Args:
+            system (UnitSystem): The unit system whose registry answers.
+        """
         try:
             return system.core_registry.kind_of(self)
         except _CORE_ERRORS as error:
@@ -305,19 +315,24 @@ class CompoundUnit(  # pyright: ignore[reportUnsafeMultipleInheritance]
     def conversion_factor_to(
         self, target: CompoundUnit, system: UnitSystem | None = None
     ) -> float:
-        """Calculate the conversion factor to a target unit within a system.
+        """The factor between the scales of this unit and a target unit.
+
+        It is the scale only (the slope): offsets are ignored, so for a unit
+        with a zero point it is not a conversion (`degC` to `degF` gives
+        `1.8`, which does not convert a temperature) and for a level (`dB`)
+        there is no factor. Use `Quantity.to` to convert a quantity.
 
         Args:
-        target (CompoundUnit): The unit to convert to.
-        system (UnitSystem | None): The unit system for conversion.
-                                    If None, the default system is used.
+            target (CompoundUnit): The unit to convert to.
+            system (UnitSystem | None): The unit system for conversion.
+                If None, the default system is used.
 
         Returns:
-        float: The numerical factor to multiply by to convert to the target
-        unit.
+            float: The factor between the two scales.
 
         Raises:
-        IncompatibleUnitsError: If the units have incompatible dimensions.
+            IncompatibleUnitsError: If the units have incompatible dimensions.
+            ValueError: If a unit is a level, which has no factor.
         """
         if system is None:
             system = get_default_system()

@@ -81,7 +81,12 @@ class PhysureDtype(ExtensionDtype):  # pyright: ignore[reportGeneralTypeIssues]
 
     @classmethod
     def construct_from_string(cls, string: str) -> PhysureDtype:
-        """Construct from string like 'physure[m/s]'."""
+        """Construct from a string: 'physure' or 'physure[<unit>]'.
+
+        Currently the unit between the brackets is dropped: the code slices
+        the string at index 11, past the 8 characters of 'physure[', so
+        'physure[m/s]' gives `PhysureDtype(unit=1)`, a dimensionless dtype.
+        """
         if string == "physure":
             return cls()
         if string.startswith("physure[") and string.endswith("]"):

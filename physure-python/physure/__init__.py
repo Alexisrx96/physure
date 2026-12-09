@@ -1,6 +1,7 @@
 """physure — High-performance physical dimension engine.
 
-Successor to ``physure`` v0.1.9. Rust-first, zero-copy FFI.
+Successor to ``measurekit`` v0.1.9 (renamed physure in 0.2.0). Rust-first,
+zero-copy FFI.
 
 Quick start::
 
@@ -29,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 __version__ = "0.5.0"
 
 # ── Rust-first: hard import of native core ────────────────────────────────────
-# Unlike physure, physure has NO pure-Python fallback.
+# Unlike measurekit, physure has NO pure-Python fallback.
 # If the compiled extension is missing, we fail fast with a clear message.
 try:
     from physure._core import (  # type: ignore[import]
@@ -382,7 +383,9 @@ if "numba" in sys.modules:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 __all__ = [
-    # Core Rust types (eagerly loaded)
+    # Core Rust types (eagerly loaded). Exception: "Quantity" below is the
+    # lazily loaded Python class, and it is listed a second time further down;
+    # the Rust one is `physure.CoreQuantity`, which is not in __all__.
     "CovarianceStore",
     "DimVector",
     "PruningConfig",
@@ -395,7 +398,8 @@ __all__ = [
     # Zero-copy buffer helpers
     "batch_to_si_inplace",
     "step_euler_inplace",
-    # Lazy-loaded API
+    # Mixed: "Interpreter", "QuantityVector" and "QuantityMatrix" are in fact
+    # eager Rust imports (see the import block above), the rest is lazy.
     "Interpreter",
     "Quantity",
     "QuantityVector",
