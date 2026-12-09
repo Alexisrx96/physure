@@ -2,7 +2,7 @@
 //!
 //! Provides Tier 3 execution: containerized/microservice engine hosting formulas with
 //! signature catalog discovery, dynamic function invocation with parameter coercion and
-//! dimensional validation, multi-step pipeline DAG execution, and optional token authentication.
+//! dimensional validation, multi-step pipelines (steps run in the order given, each may use earlier results), and optional token authentication.
 
 use std::collections::HashMap;
 use std::fs;

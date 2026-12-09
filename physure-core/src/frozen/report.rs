@@ -1,6 +1,6 @@
 //! What the `phs conf` commands report (spec §5.4), as plain data: [`inspect`] says what is wrong with a frozen file
 //! without refusing to look at it. Every function here is pure over the file model and the entries of
-//! [`entries`](super::entries): nothing is written, no process-wide state changes, and nothing in a file's content can
+//! [`entries`](mod@super::entries): nothing is written, no process-wide state changes, and nothing in a file's content can
 //! make them panic (every problem becomes data). The CLI only renders these values and picks the exit code they give.
 
 use std::collections::HashMap;
@@ -181,7 +181,7 @@ pub struct Comparison {
     /// The path of a file side, or [`UNFROZEN_LABEL`].
     pub a: String,
     pub b: String,
-    /// The difference of the catalogs ([`diff`](super::entries::diff), old = a, new = b). Empty when a file side does
+    /// The difference of the catalogs ([`diff`], old = a, new = b). Empty when a file side does
     /// not verify (it is not replayed).
     pub data: Vec<Change>,
     /// The `[Engine]` pairs that differ, in the key order of side a (then b). With an unfrozen side only the identity

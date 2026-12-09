@@ -1,4 +1,4 @@
-name: Tests & Benchmarks
+name: Tests
 
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
         uv run ruff check .
         uv run ruff format --check .
 
-    - name: Test All Rust Workspace Crates
+    - name: Test the Rust crates that are not bindings
       run: cargo test -p physure -p physure-script -p physure-cli -p physure-lsp
 
     - name: Prebuild Stripped ABI3 PyO3 Wheel

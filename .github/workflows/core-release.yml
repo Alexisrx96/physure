@@ -1,4 +1,6 @@
-# Release pipeline: push a tag `core-vX.Y.Z` to publish the `physure` crate (physure-core/) to crates.io.
+# Release pipeline: push a tag `core-vX.Y.Z` to publish the `physure` crate (physure-core/) to crates.io
+# and to attach the prebuilt `phs` / `physure-lsp` binaries to a GitHub Release. The legacy tag form
+# `py-core-v*` is still accepted; it also starts release.yml, so both release pipelines run at once.
 #
 # physure-core is versioned independently from the physure Python wrapper
 # (see release.yml / bump-release.yml, triggered by plain `vX.Y.Z` tags).

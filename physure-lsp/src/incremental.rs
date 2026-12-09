@@ -76,7 +76,7 @@ fn plain_decorator_reads(decorators: &[DecoratorNode], locals: &HashSet<String>,
 
 /// Reads of a function's decorator arguments, `locals` being the names its body owns.
 ///
-/// Only `check_ensures` (physure-script/src/interpreter.rs) binds a synthetic `result` name into a
+/// Only `check_ensures` (physure-script/src/interpreter/expressions.rs) binds a synthetic `result` name into a
 /// clone of the local env -- `check_requires` and every other decorator evaluate against the plain
 /// params/locals set, so a real global literally named `result` referenced from e.g. `@requires` must
 /// still count as a read, not be assumed function-local. `validate_decorators` forbidding a param
@@ -681,7 +681,7 @@ mod tests {
 
     #[test]
     fn requires_does_not_get_the_ensures_only_result_exemption() {
-        // check_requires (interpreter.rs) evaluates @requires against plain local_env, with no
+        // check_requires (interpreter/expressions.rs) evaluates @requires against plain local_env, with no
         // synthetic `result` binding -- only check_ensures binds one. A real global literally
         // named `result` referenced from @requires must still count as a read.
         let s = stmts("@requires(m > result, \"must exceed result\")\nfn small(m) = m");

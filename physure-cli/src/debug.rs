@@ -2,7 +2,7 @@
 //!
 //! A stdin-driven debugger REPL, following the same shape as `main.rs`'s existing `run_repl`
 //! (plain `read_line` loop, no new CLI dependency) and `export.rs`'s subcommand-module
-//! convention (`run_debug(args)`, dispatched from `main.rs` via `if args[1] == "debug"`).
+//! convention (`run_debug(args)`, dispatched from `main.rs`'s `run_subcommand` via `"debug" => debug::run_debug(args)`).
 
 use std::io::{self, Write};
 use std::sync::Arc;
@@ -100,9 +100,9 @@ mod tests {
 
     #[test]
     fn rejects_a_zero_line_breakpoint() {
-        // Line 0 is never a real source line (parser.rs's line_col() is 1-based), and it's the
+        // Line 0 is never a real source line (`line_col()` in the parser is 1-based), and it's the
         // sentinel synthesized/composed functions get for "unknown line" (see
-        // physure-script/src/interpreter.rs's function-composition sites) -- accepting it as a
+        // the interpreter's function-composition sites) -- accepting it as a
         // literal breakpoint would spuriously pause on every call to such a function.
         assert_eq!(parse_break_flag("0"), None);
     }

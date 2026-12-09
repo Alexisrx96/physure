@@ -58,7 +58,7 @@ pub struct PhsInterpreter {
     /// hook is set at runtime -- `RefCell` would break both of those already-shipped parallel
     /// paths. Both of those rayon entry points check `debug_hook_is_set()` before choosing the
     /// parallel branch and fall back to plain sequential execution whenever a hook is attached
-    /// (see `builtins.rs`'s `parallel_map` arm and this file's `Expr::ForExpr` arm), so this
+    /// (see `builtins/core.rs`'s `parallel_map` arm and `interpreter/expressions.rs`'s `Expr::ForExpr` arm), so this
     /// mutex is never contended by more than one thread in practice -- a debugging session only
     /// ever exercises sequential execution paths.
     call_stack: Arc<Mutex<Vec<StackFrame>>>,
@@ -156,11 +156,10 @@ impl PhsInterpreter {
 
     /// `PhsInterpreter` derives `Clone`, and `call_stack`/`breakpoints`/`step_mode` are
     /// `Arc<Mutex<..>>` -- every clone shares the *same* underlying call stack, breakpoint list,
-    /// and step state, not an independent copy. `physure-script/src/function.rs`'s
-    /// `PhyFunction::deriv`/`integral`/`solve`/`compose` already clone `self.interpreter` freely.
+    /// and step state, not an independent copy.
     /// No current binding (Python/WASM/Java) attaches a debug hook, so this is dormant today --
-    /// but an embedder that builds a hook-attached interpreter, derives a `PhyFunction` from it,
-    /// and calls the original and the derivative concurrently on separate threads would have
+    /// but an embedder that builds a hook-attached interpreter, clones it, and runs the original
+    /// and the clone concurrently on separate threads would have
     /// both share one call stack, corrupting what a hook sees. Don't attach a debug hook to an
     /// interpreter that will be cloned and used concurrently across threads.
     pub fn with_debug_hook(resolver: Arc<dyn ModuleResolver>, hook: Arc<dyn DebugHook>) -> Self {

@@ -1,5 +1,6 @@
 # Manually-triggered version bump: computes the next version, bumps
-# physure-python/physure/__init__.py, commits, tags `vX.Y.Z`, pushes, and starts
+# `__version__` in physure-python/physure/__init__.py and `version` in
+# physure-python/pyproject.toml, commits, tags `vX.Y.Z`, pushes, and starts
 # release.yml, which builds and publishes to PyPI. The lock files travel in the
 # same commit (scripts/sync_lock_versions.py).
 #

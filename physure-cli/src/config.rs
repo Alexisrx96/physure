@@ -41,7 +41,9 @@ fn candidate_paths() -> Vec<PathBuf> {
     candidate_paths
 }
 
-/// The `lang` (or `language`) a conf file sets, lower-cased; the last such line wins.
+/// The `lang` (or `language`) a conf file sets, lower-cased; the last such line wins. It selects the language of
+/// the `--html` / `--web` reports. It is a key of this CLI only, read from a line outside any `[section]`, which the
+/// strict reading of a conf (the one `phs conf freeze` records) refuses: `phs conf status` warns about it.
 fn language_in(content: &str) -> Option<String> {
     content
         .lines()

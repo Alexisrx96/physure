@@ -152,7 +152,7 @@ pub(crate) const DEFAULT_APPROX_REL_TOL: f64 = 1e-3;
 /// The bits of an `f64`: there is no atomic float, and the bits round-trip exactly.
 static APPROX_REL_TOL: AtomicU64 = AtomicU64::new(0x3F50_624D_D2F1_A9FC);
 
-/// The relative tolerance PHS `≈` uses (see [`DEFAULT_APPROX_REL_TOL`]). Process-wide, read the same way by every
+/// The relative tolerance PHS `≈` uses (see `DEFAULT_APPROX_REL_TOL`). Process-wide, read the same way by every
 /// thread (rayon workers included), like the other settings; there is no thread-local override.
 pub fn approx_rel_tol() -> f64 {
     f64::from_bits(APPROX_REL_TOL.load(Ordering::Relaxed))

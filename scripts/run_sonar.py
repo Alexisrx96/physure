@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """
 SonarQube Runner for Physure.
-Runs Python & Rust coverage generation and submits analysis to SonarQube.
+Runs the Python and Rust coverage and the physure-java tests with JaCoCo, then submits an analysis
+of each subproject that has a sonar-project.properties (physure-python, physure-core, physure-java,
+physure-cli, physure-lsp, physure-script, physure-wasm) to SonarQube.
+
+Environment (also read from the repo-root .env): SONAR_HOST_URL (default: sonar.localhost, then
+localhost:9000), SONAR_TOKEN, and the optional per-project SONAR_TOKEN_CORE, SONAR_TOKEN_JAVA,
+SONAR_TOKEN_CLI, SONAR_TOKEN_LSP, SONAR_TOKEN_SCRIPT, SONAR_TOKEN_WASM (each falls back to SONAR_TOKEN).
 """
 
 import os

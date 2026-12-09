@@ -426,7 +426,7 @@ impl Quantity {
     }
 
     /// Divides an uncertainty value by an exact constant, the inverse of `scale_value`. It is
-    /// not the same as multiplying by the reciprocal, and Python divides.
+    /// not the same as multiplying by the reciprocal.
     fn unscale_value(value: &UncertaintyValue, divisor: f64) -> PhysureResult<UncertaintyValue> {
         if divisor == 1.0 {
             return Ok(value.clone());
@@ -1101,8 +1101,7 @@ impl Quantity {
     }
 
     /// The plain ratio this quantity stands for. A level goes through the inverse of its
-    /// logarithm and any other unit through its scale: the operations of Python's `to_base`,
-    /// in the same order, so both sides round alike.
+    /// logarithm and any other unit through its scale (see `LogScale::ratio_of`).
     fn ratio_value(&self) -> PhysureResult<UncertaintyValue> {
         match self.unit.log {
             Some(log) => {
@@ -1115,7 +1114,7 @@ impl Quantity {
     }
 
     /// Conversion where `self` or `target` is a level: through the ratio both stand for.
-    /// A ratio that is not positive has no level (Python raises `math domain error`).
+    /// A ratio that is not positive has no level (the Python binding, which delegates here, raises `math domain error`).
     fn convert_logarithmic(&self, target: &RationalUnit) -> PhysureResult<Quantity> {
         if self.unit.log == target.log && self.unit.scale == target.scale {
             return Ok(Quantity { value: self.value.clone(), unit: target.clone() });
@@ -1139,7 +1138,7 @@ impl Quantity {
 
     /// `10 dB + 20 dB`: levels combine as the quantities they stand for, so the sum is taken
     /// on the ratios and written back as a level (20.41 dB). A level and a plain quantity do
-    /// not combine; Python adds the numbers after converting one, which has no meaning.
+    /// not combine: adding the numbers after converting one would have no meaning.
     fn combine_levels(&self, other: &Quantity, subtract: bool) -> PhysureResult<Quantity> {
         if !(self.unit.is_logarithmic() && other.unit.is_logarithmic()) {
             return Err(PhysureError::Generic(format!(

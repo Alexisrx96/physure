@@ -8,7 +8,8 @@ so a merge, a rebase or a squash-by-cherry-pick all count). Anything else is lis
 
 Usage: python scripts/clean_worktrees.py [--apply]
 
-Without ``--apply`` it only prints what it would do. It never touches the worktree it runs from
+Without ``--apply`` it removes nothing, but it does run `git fetch origin` and `git worktree prune`
+(which drops the records of worktrees whose directory is already gone). It never touches the worktree it runs from
 or the main checkout, and it never deletes a branch that has a patch origin/main lacks.
 """
 

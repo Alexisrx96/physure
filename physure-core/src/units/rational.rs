@@ -148,13 +148,12 @@ impl Hash for LogScale {
 }
 
 impl LogScale {
-    /// The ratio a level stands for. The same two operations as Python's
-    /// `LogarithmicConverter.to_base`, in the same order, so both sides round alike.
+    /// The ratio a level stands for. The two operations are `reference * 10^(level / factor)`.
     pub fn ratio_of(&self, level: f64) -> f64 {
         self.reference * 10f64.powf(level / self.factor)
     }
 
-    /// The level of a positive ratio (`LogarithmicConverter.from_base`).
+    /// The level of a positive ratio: `factor * log10(ratio / reference)`.
     pub fn level_of(&self, ratio: f64) -> f64 {
         self.factor * (ratio / self.reference).log10()
     }

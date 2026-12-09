@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pre-push testing script for Physure.
 
-Optimized prebuild workflow matching CI:
+Optimized prebuild workflow modelled on CI (it does not run CI's `mkdocs build --strict`):
 1. Quality (ruff check & format)
 2. Test Rust Crates (cargo test)
 3. Prebuild Stripped ABI3 PyO3 Wheel once (maturin build --release --strip)
@@ -12,6 +12,8 @@ A push that only creates or deletes tags is let through at once (see push_refs.p
 Options:
   --quick        Test only against the current active Python version
   --clean-after  Clean up test virtual environments after completion
+
+The PREPUSH_QUICK environment variable (true/1) does the same as --quick.
 """
 
 import argparse

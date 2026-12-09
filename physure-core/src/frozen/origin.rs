@@ -1,7 +1,7 @@
 //! Which source of a frozen file set each entry of its catalog, and the `section.key` names entries are shown and
 //! selected under (`phs conf show [SELECTOR] [--origin]`).
 //!
-//! The origins come from the one replay of `load` ([`replay_file_with`]): after each source, the entries of the
+//! The origins come from the one replay of `load` (`replay_file_with`): after each source, the entries of the
 //! catalog so far are compared with those before it. An entry whose value a source changes (or adds) takes that
 //! source's origin; an entry it leaves unchanged keeps the earlier one. A source can also *restate* a value, setting
 //! it to what it already was: the entries cannot see that, so a line `key = ...` of the source under the matching

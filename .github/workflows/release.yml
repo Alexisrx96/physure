@@ -1,4 +1,6 @@
-# Release pipeline: push a tag `vX.Y.Z` to publish physure to PyPI.
+# Release pipeline: push a tag `vX.Y.Z` to publish physure to PyPI. The legacy tag forms
+# `py-v*` and `py-core-v*` are still accepted; a `py-core-v*` tag also starts
+# core-release.yml, so both release pipelines run at once.
 #
 # physure-core is a pure-Rust rlib with no PyO3 bindings — it's not an
 # independently installable Python package, so it is not published here.
