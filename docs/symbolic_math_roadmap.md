@@ -1,13 +1,13 @@
 # Symbolic Math & Advanced CAS Engine Roadmap
 
-**Status: Phase 1 implemented | Phases 2–4 not started**
+**Status: Phase 1 implemented | Phases 2–4 started only in their simplest form (section 1.2); the rest not started | one open defect (section 1.4)**
 
 This document outlines the architectural design, specifications, algebraic algorithms, and implementation path for developing a full-featured, zero-dependency, high-performance **Computer Algebra System (CAS)** and Symbolic Engine inside **`physure_core`** (Rust) with seamless multi-language bindings (Python, C, Java/Wasm).
 
 > 📚 **Academic Rationale & Scientific Literature**: For detailed academic paper citations, algorithmic complexity proofs, and theoretical justifications supporting these choices, see the companion document [Symbolic Math Scientific Research](symbolic_math_research.md).
 > 🗺️ **Status and priority live in the [Roadmap](ROADMAP.md).** This document is a design: what it describes is scheduled, or parked, there.
 >
-> ⚠️ **Where the engine really is.** The `physure_core::cas::*` and `physure_core::symbolic` paths below are the original proposal. No such module exists. The engine is `physure-script/src/symbolic/`, built on an expression tree whose numeric leaf is an `f64`, so it has no exact arithmetic yet. Where Phase 2 lives (the core or `physure-script`) is decided together with exact coefficients, the first symbolic item of the Roadmap.
+> ⚠️ **Where the engine really is.** The `physure_core::cas::*` and `physure_core::symbolic` paths below are the original proposal. No such module exists. The engine is `physure-script/src/symbolic/` (Rust), with the Python class `physure._core.Expr` and `physure.domain.symbolic` on top. It is built on an expression tree whose numeric leaf is an `f64`, so it has no exact arithmetic yet. Where Phase 2 lives (the core or `physure-script`) is decided together with exact coefficients, the first symbolic item of the Roadmap.
 
 ---
 
@@ -15,25 +15,49 @@ This document outlines the architectural design, specifications, algebraic algor
 
 | Phase | Module / Target | Description | Status | Target Path |
 |---|---|---|---|---|
-| **Phase 1** | **Core Symbolic Engine** | Base AST (`Expr`), basic algebraic simplification, symbolic derivatives, heuristic integrator, unit-aware AST, AOT physics compilation, dimensional symbolic regression. | ✅ Implemented | `physure_core::symbolic`, `physure.domain.symbolic` |
-| **Phase 2** | **Full Generalist CAS** | Multivariate polynomial canonical forms, Gröbner bases (Buchberger/F4), Partial Fraction Decomposition (Hermite/Horner), Taylor/Laurent/Puiseux series expansion. | 🚧 Phase 2 Planned | `physure_core::cas::polynomial`, `physure_core::cas::series` |
-| **Phase 3** | **Deep Calculus & DE Solver** | Risch algorithm for elementary integration, analytical ODE solver (`dsolve`), PDE separation & characteristic solver (`pdesolve`). | 🚧 Phase 3 Planned | `physure_core::cas::calculus`, `physure_core::cas::de` |
-| **Phase 4** | **Linear Algebra & Math Domains** | Symbolic matrices & canonical forms (Jordan, Frobenius, Smith), prime & number theory, combinatorics & special functions, boolean logic & SAT solver. | 🚧 Phase 4 Planned | `physure_core::cas::matrix`, `physure_core::cas::domains` |
+| **Phase 1** | **Core Symbolic Engine** | Base AST (`Node`, wrapped by `Expr`), basic algebraic simplification, symbolic derivatives, heuristic integrator, unit-aware AST, AOT physics compilation, dimensional symbolic regression. | ✅ Implemented | `physure-script/src/symbolic/`, `physure._core.Expr`, `physure.domain.symbolic` |
+| **Phase 2** | **Full Generalist CAS** | Multivariate polynomial canonical forms, Gröbner bases (Buchberger/F4), Partial Fraction Decomposition (Hermite/Horner), Taylor/Laurent/Puiseux series expansion. | 🚧 Phase 2 Planned (a Taylor `series` exists, section 1.2) | `physure_core::cas::polynomial`, `physure_core::cas::series` |
+| **Phase 3** | **Deep Calculus & DE Solver** | Risch algorithm for elementary integration, analytical ODE solver (`dsolve`), PDE separation & characteristic solver (`pdesolve`). | 🚧 Phase 3 Planned (a simple `dsolve` and `laplace`/`inv_laplace` exist, section 1.2) | `physure_core::cas::calculus`, `physure_core::cas::de` |
+| **Phase 4** | **Linear Algebra & Math Domains** | Symbolic matrices & canonical forms (Jordan, Frobenius, Smith), prime & number theory, combinatorics & special functions, boolean logic & SAT solver. | 🚧 Phase 4 Planned (`sym_det`, `sym_eigenvalues` up to 2x2 and `solve` for linear equations exist, section 1.2) | `physure_core::cas::matrix`, `physure_core::cas::domains` |
 
 ---
 
 ## 1. Phase 1: Core Symbolic Engine (Completed ✅)
 
-The initial phase established a lightweight, high-performance, pure-Rust symbolic mathematics engine surfaced under `physure_core::symbolic` and Python's `physure.domain.symbolic`.
+The initial phase established a lightweight pure-Rust symbolic mathematics engine in `physure-script/src/symbolic/`, reached from PHS (the `calc` module) and from Python through `physure._core.Expr` (methods `number`, `symbol`, `quantity`, `sin`, `cos`, `ln`, `exp`, `diff`, `integrate`, `simplify`, `factor`, `unit`) and `Interpreter.deriv/integral/solve`. Python's `physure.domain.symbolic.native` is a separate pure-Python tree.
 
 ### 1.1. Core Features Implemented
-* **Abstract Syntax Tree (AST)**: Recursive `Expr` enum handling `Number`, `Symbol`, `Quantity`, arithmetic operators (`Add`, `Mul`, `Sub`, `Div`, `Pow`), and transcendental functions (`Sin`, `Cos`, `Ln`, `Exp`).
+* **Abstract Syntax Tree (AST)**: Recursive `Node` enum (32 variants: `Number`, `Symbol`, `Quantity`, `Add`/`Mul`/`Sub`/`Div`/`Pow`, the trigonometric, inverse and hyperbolic functions, `Ln`, `Exp`, `Abs`, `Sqrt`, `Equation`, `Integral`), wrapped by the `Expr` struct.
 * **Algebraic Simplification Engine**: Rule-based rewrite system enforcing identity laws, zero laws, inverse laws, associativity/flattening, canonical ordering, and power reductions.
 * **Symbolic Differentiation**: Recursive exact derivatives for elementary functions, power rule, product rule, quotient rule, and chain rule.
 * **Heuristic Integrator**: Table lookup and basic substitution solver for indefinite integrals.
 * **Unit & Dimensional Integration**: Direct unit validation across symbolic sub-expressions, automatic unit propagation during differentiation.
-* **AOT Physics Model Compilation**: Compilation of symbolic expressions to optimized SSA code and machine functions with compile-time dimensional stripping.
+* **AOT Physics Model Compilation**: Compilation of an expression to a small stack-machine program (`CompiledExpr`: +, -, *, /, ^, sin, cos, ln, exp) for fast repeated evaluation; any other function (`tan`, `sqrt`, `abs`, the inverse functions) does not compile. There is no SSA and no machine code in the symbolic engine; the native export of a PHS function is a different path (`phs export --native`).
 * **Dimensionally Constrained Symbolic Regression**: Genetic programming search over search spaces constrained by dimensional homogeneity.
+
+### 1.2. Shipped beyond Phase 1 (the seeds of Phases 2-4)
+Each of these exists in PHS (`use * from calc`) in its simplest form; none has a Python function of its own.
+* **`series(expr, var, point, order)`** (seed of 2.4): a Taylor polynomial, for example `series("exp(x)","x",0,4)` is `x^2/2 + x^3/6 + x^4/24 + 1 + x`. No `O(...)` term, no Laurent or Puiseux series, and no singularity handling (see 1.4).
+* **`dsolve(eq, y, x)`** (seed of 3.2): first-order separable, first-order linear, and second-order linear with constant coefficients when the right-hand side is zero or a constant. `dsolve("y'' + 3*y' + 2*y = 0","y","x")` is `y = exp(-1 * x) * C1 + exp(-2 * x) * C2`. Any other right-hand side is refused.
+* **`laplace` / `inv_laplace`** (not in any phase): table-driven; `laplace("sin(3*t)","t","s")` is `3/(9 + s^2)`.
+* **`sym_det`, `sym_trace`, `sym_charpoly`, `sym_eigenvalues`, `sym_transpose`** (seed of 4.1): the determinant is a cofactor expansion (not Bareiss) and the eigenvalues are refused above 2x2.
+* **`solve`**: only a linear equation with a numeric right-hand side. `factor` is the extraction of a common factor and is reachable only from Python (`Expr.factor`).
+
+### 1.3. What Phase 1 cannot do yet
+Each of these was run on 0.5.0 and is a first deliverable of Phase 2 or 3.
+* `solve("x^2 - 5*x + 6 = 0","x")`, `solve("x^2 = 4","x")` and `solve("a*x + b = 0","x")` are refused ("Cannot solve equation symbolically").
+* `inv_laplace("1/(s+2)","s","t")` is refused ("Failed to invert Laplace fraction"), as are denominators of degree two that do not factor into the table's forms.
+* `integral("sin(x)^2","x")` and `integral("sqrt(x)","x")` come back as an unevaluated `integral(...)`; `integral("exp(-x^2)","x")` and `integral("1/(x^2-1)","x")` are errors. `integral("1/x","x")` is `ln(x)` without an `abs`.
+* `expand("(x+1)^2")` is `(1 + x)^2`: `expand` is an alias of `simplify` and multiplies nothing out.
+* `sym_eigenvalues` of a 3x3 matrix is refused; `dsolve("y'' + y = sin(x)","y","x")` and `dsolve("y' = y^2 + x","y","x")` are refused.
+
+### 1.4. Open defect: a division by a numeric zero is dropped
+This is a defect of the shipped code, not a design choice, and nothing below is fixed yet. In `physure-script/src/symbolic/ast.rs` (`collect_mul_powers`, around lines 372-377) a numeric `0` raised to a negative exponent is skipped, so the denominator disappears:
+* `simplify("1/0")` is `1` and `simplify("x/0")` is `x`.
+* `substitute("5/x","x",0)` is `5`, although `substitute("x^(-1)","x",0)` is correctly `inf`.
+* A series about a pole is a wrong finite polynomial instead of a refusal: `series("1/x","x",0,3)` is `x^2/2 + x^3/6 - 1 * x + 1`, and `series("sqrt(x)","x",0,2)` is `(-1 * x^2)/2 + x`. Only `series("ln(x)","x",0,2)` leaves the undefined coefficient (`ln(0)`) in the result.
+
+This breaks the rule that a wrong confident answer is worse than an error. The expected behaviour is an error (or `inf`) for a zero denominator and a refusal of a series about a pole until the Laurent path exists.
 
 ---
 
@@ -170,7 +194,7 @@ Mathematical capabilities will span symbolic linear structures and discrete math
 
 ### 5.1. Multi-Language Binding Pipeline
 The Rust core (`physure_core`) remains the single source of truth:
-* **Python (`physure-python`)**: PyO3 bindings exposing `PyExpr`, `PyMatrix`, `dsolve`, `pdesolve`, `groebner_basis`, `taylor_series`.
+* **Python (`physure-python`)**: today `physure._core.Expr` (see section 1) and `Interpreter.deriv/integral/solve` are exposed; `dsolve`, `series` and `laplace` are reachable only through PHS text. Planned: PyO3 bindings exposing a symbolic matrix, `dsolve`, `pdesolve`, `groebner_basis`, `taylor_series` (none of these names exists in Python yet).
 * **Java / Kotlin (`physure-java`)**: JNI bindings providing native performance for enterprise systems.
 * **WebAssembly / TypeScript (`physure-wasm`)**: Compiled to Wasm with zero dependencies for browser-side interactive physics and CAS rendering.
 
