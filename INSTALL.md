@@ -16,31 +16,39 @@ none of them require the others.
 
 ## `phs` CLI — the fastest way in
 
-`phs` is a single native binary. It has no Python or Node dependency — the install scripts
-below just download the right prebuilt binary for your platform and put it on your `PATH`.
+`phs` is a single native binary. It has no Python or Node dependency. There are three ways to
+get it: the repository's install scripts, a prebuilt archive from GitHub Releases, or `cargo`.
 
-**macOS / Linux:**
+### Install scripts (from the repository)
+
+The scripts live in [`scripts/`](scripts/). Each one detects your OS/architecture, downloads the
+matching archive from the latest [`core-v*` GitHub Release](https://github.com/Alexisrx96/physure/releases)
+(falling back to `cargo install` when there is no prebuilt binary for your platform), and installs
+both `phs` and `physure-lsp` (the language server) into `~/.local/bin`
+(`%USERPROFILE%\.local\bin` on Windows). Add that directory to your `PATH` if it isn't already.
+
+**macOS / Linux** (the script is a bash script, so pipe it to `bash`, not `sh`):
 
 ```bash
-curl -fsSL https://physure.irvintorres.com/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-irm https://physure.irvintorres.com/install.ps1 | iex
+irm https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.ps1 | iex
 ```
 
 **Windows (cmd.exe):**
 
 ```cmd
-curl -fsSL https://physure.irvintorres.com/install.cmd -o install.cmd && install.cmd
+curl -fsSL https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.cmd -o install.cmd && install.cmd
 ```
 
-Each script detects your OS/architecture, downloads the matching archive from the
-[latest `core-v*` GitHub Release](https://github.com/Alexisrx96/physure/releases), and installs
-both `phs` and `physure-lsp` (the language server) into `~/.local/bin`
-(`%USERPROFILE%\.local\bin` on Windows). Add that directory to your `PATH` if it isn't already.
+> **Not working today:** the same scripts are advertised at `https://physure.irvintorres.com/`,
+> but as of 2026-12-09 that site serves a different `install.sh` and `install.ps1` (they fetch
+> release asset names that do not exist) and answers 404 for `install.cmd`. Use the
+> `raw.githubusercontent.com` URLs above until the site is fixed.
 
 Verify it worked:
 
@@ -48,12 +56,16 @@ Verify it worked:
 phs --help
 ```
 
+Update later with `phs upgrade` (`phs upgrade --nightly` follows `main`); it updates `phs` and
+`physure-lsp`.
+
 ### Manual download
 
 Prebuilt archives for Linux (x86_64/aarch64), macOS (x86_64/aarch64), and Windows (x86_64) are
-attached to every [`core-v*` release](https://github.com/Alexisrx96/physure/releases) as
-`phs-<os>-<arch>.tar.gz` / `.zip`. Extract and put `phs` (and optionally `physure-lsp`) on your
-`PATH`.
+attached to every [`core-v*` release](https://github.com/Alexisrx96/physure/releases) (not to the
+`v*` Python release) as `phs-linux-x86_64.tar.gz`, `phs-linux-aarch64.tar.gz`,
+`phs-macos-x86_64.tar.gz`, `phs-macos-aarch64.tar.gz` and `phs-windows-x86_64.zip`. Extract and
+put `phs` (and optionally `physure-lsp`) on your `PATH`.
 
 ### Via `cargo`
 
@@ -61,10 +73,13 @@ If you already have a Rust toolchain:
 
 ```bash
 cargo install --git https://github.com/Alexisrx96/physure physure-cli --bin phs --locked
+cargo install --git https://github.com/Alexisrx96/physure physure-lsp --locked   # optional: language server
 ```
 
-Set `PHS_BRANCH=<branch>` before running the install script to have it build from a specific
-branch instead of downloading a release binary — useful for testing unreleased changes.
+The `physure-cli` and `physure-lsp` crates are not published on crates.io (only `physure` is);
+install them from the repository as above. Set `PHS_BRANCH=<branch>` before running an install
+script to have it build from a specific branch instead of downloading a release binary — useful
+for testing unreleased changes.
 
 ---
 
@@ -113,7 +128,8 @@ Published to Maven Central as `io.github.alexisrx96:physure` (note: the module's
 </dependency>
 ```
 
-The jar bundles prebuilt natives for Linux/macOS/Windows (x86_64 + aarch64) — no
+The jar bundles prebuilt natives for Linux (x86_64, aarch64), macOS (x86_64, aarch64) and
+Windows (x86_64) — no
 `-Djava.library.path` setup needed. Requires Java 8+. See the
 [Java bindings README](physure-java/README.md) for usage examples.
 
@@ -134,9 +150,8 @@ See the [WASM bindings README](physure-wasm/README.md) for usage examples.
 
 ## VS Code extension
 
-Search for **Physure (PHS) Support** in the VS Code / Cursor / VSCodium marketplace, or install
-manually — see the [extension README](https://github.com/Alexisrx96/vsc_physure#readme) for
-symlink-based install instructions.
+Search for **Physure (PHS) Support** in the VS Code / Cursor / VSCodium marketplace, or open the
+[Marketplace page](https://marketplace.visualstudio.com/items?itemName=irvintorres.vsc-physure).
 
 > **Note:** the extension's *execution, live-preview, and export* features currently shell out
 > to a Python environment with the `physure` package installed (see
@@ -174,7 +189,7 @@ certutil -user -addstore TrustedPublisher "$env:TEMP\physure-dev.cer"
 
 # 3. Sign the binary (needs signtool.exe from the Windows SDK)
 signtool sign /sha1 $cert.Thumbprint /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
-  "$HOME\.cargo\bin\physure-lsp.exe"
+  "$HOME\.local\bin\physure-lsp.exe"   # or "$HOME\.cargo\bin\physure-lsp.exe" if you used cargo install
 ```
 
 Reload VS Code and the LSP should connect. Once we can afford a real code-signing certificate
@@ -197,6 +212,6 @@ cargo build --release --workspace
 # Python package
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust, if needed
 cd physure-python
-maturin develop --release
-uv sync --group dev
+uv sync --all-extras --dev
+uv run maturin develop --release
 ```

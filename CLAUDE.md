@@ -78,7 +78,7 @@ These are the project's non-negotiable invariants, learned the hard way. Violati
 
 ### Code quality policy (enforced)
 
-Nothing merges to main unless all of these hold. CI (`.github/workflows/tests.yml`) enforces 1 and 3 and the green tests of 2; coverage and the Sonar gate are checked locally with `make sonar`. `tests.yml` ignores pushes and PRs that touch only `docs/**` or `*.md`, so a documentation-only PR runs no CI at all (not even the docs build below).
+Nothing merges to main unless all of these hold. CI (`.github/workflows/tests.yml`) enforces 1 and 3 and the green tests of 2; coverage and the Sonar gate are checked locally with `make sonar`. `tests.yml` ignores pushes and PRs that touch only `docs/**` or markdown files in the repository root (`*.md` does not cross `/`; a crate's `README.md` still runs CI), so a PR that touches only those runs no CI at all (not even the docs build below).
 
 1. **Ruff clean**: `uv run ruff check .` and `uv run ruff format --check .` pass (the "Python Quality Checks" step of the `build-and-test-rust` job).
 2. **Tests green with coverage ≥ 80%** total. CI runs `cargo test -p physure -p physure-script -p physure-cli -p physure-lsp` and `uv run pytest` **without** `--cov`: `fail_under = 80` in pyproject.toml applies only to a run with `--cov`, which `make sonar` (`scripts/run_sonar.py`) does. New code should be born tested — if a module drops below the bar, add tests in the same PR, don't lower the bar.
@@ -86,7 +86,7 @@ Nothing merges to main unless all of these hold. CI (`.github/workflows/tests.ym
 4. **SonarQube quality gate green** on new code, tiered by blast radius:
    - **`physure-core` and `physure-script`** (custom gate "Physure Core Strict"): new coverage ≥ 90%, new duplication ≤ 2%, zero new violations, security hotspots 100% reviewed. These are the no-fallback backbone — per the Philosophy section, "the Rust core comes first" and PHS ("only Rust implements it") has no Python fallback, so every other language binding (Python, WASM, CLI, LSP, Java) transitively depends on their correctness. A defect here has the widest blast radius in the repo, so it's held to a stricter bar.
    - **All other subprojects** (physure-python, physure-wasm, physure-cli, physure-lsp, physure-java) — baseline "Sonar way" gate: new coverage ≥ 80%, new duplication ≤ 3%, zero new violations, security hotspots 100% reviewed. These are thinner binding/delegation layers with lower intrinsic logic risk; physure-python also has the 80% total floor of #2 (`fail_under`, measured by `make sonar`, not by CI).
-5. **ty is advisory, not gated** (~900 pre-existing errors). Don't add new errors to files you touch; burn down the backlog opportunistically.
+5. **ty is advisory, not gated** (598 pre-existing diagnostics as of 0.5.0). Don't add new errors to files you touch; burn down the backlog opportunistically.
 
 ### Lessons learned (agents)
 
@@ -140,8 +140,9 @@ git tag -l --sort=-v:refname | head -5
 # 2. List the real commits that will enter this release
 git log --oneline --reverse <last-tag>..HEAD
 
-# 3. Move the [Unreleased] section to the new version with today's date and tags
-#    Example:  ## [0.2.4] - 2026-07-28
+# 3. Move the [Unreleased] section to the new version with the UTC date of the `v*` tag
+#    (the day the release is tagged, not the day the section is written) and its tags
+#    Example:  ## [0.2.4] - 2026-08-28
 #              **Tags:** `v0.2.4`, `core-v0.2.4`
 
 # 4. Create a fresh empty [Unreleased] section at the top

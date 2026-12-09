@@ -122,10 +122,10 @@ Where 0.4.x quietly answered a question that had no answer, 0.5.0 raises an erro
 
 - **NumPy no longer strips a unit or an uncertainty in silence.** `np.sum`, `np.dot` and `np.cross` of quantities keep both; asking for plain numbers (`float(q)`, `dtype=float`) warns with `UnitStrippedWarning`.
 - **`==` and `hash` agree**, on the value in the coherent unit: `Q_(1, "km") == Q_(1000, "m")` has one hash.
-- **A temperature knows what it is.** A point (`20 degC`), an interval (`5 delta_degC`) and a plain `K` are kept apart; comparing a point with an interval, or converting one to the other, is an error.
+- **A temperature knows what it is.** A point (`20 degC`), an interval (`5 delta_degC`) and a plain `K` are kept apart; ordering a point against an interval, or converting one to the other, is an error (`==` is simply `False`).
 - **PHS says what it means.** A name with no value is an error, reserved words cannot be rebound, and `max`, `min` and `vector` refuse values of different dimensions.
 
-What to change when upgrading: **[CHANGELOG](CHANGELOG.md#050---2026-12-05)**.
+What to change when upgrading: **[CHANGELOG](CHANGELOG.md#050---2026-12-07)**.
 
 ## How it compares
 

@@ -17,11 +17,11 @@ Python package). The names do not all match their directories, which trips peopl
 | Directory | What it is | Published as |
 | --- | --- | --- |
 | `physure-core/` | The engine: units, dimensions, uncertainty, propagation | crate **`physure`** on crates.io — never `physure-core` |
-| `physure-script/` | PhysureScript: pest grammar, interpreter, transpilers | crate `physure-script` |
-| `physure-cli/` | The `phs` binary | crate `physure-cli` |
+| `physure-script/` | PhysureScript: pest grammar, interpreter, transpilers | not published (built from the workspace) |
+| `physure-cli/` | The `phs` binary | the `phs` binary, on the `core-v*` GitHub release |
 | `physure-python/` | The Python package and the PyO3 bindings | `physure` on PyPI |
 | `physure-java/` | The Java classes and the JNI bridge | **`io.github.alexisrx96:physure`** on Maven Central |
-| `physure-lsp/` | The language server for PHS | crate `physure-lsp` |
+| `physure-lsp/` | The language server for PHS | the `physure-lsp` binary, on the same release |
 | `physure-wasm/` | The `wasm-bindgen` bindings for JS/TS | npm package **`physure`** |
 
 The Rust library target inside `physure-core/` is called `physure_core`, so Rust code says
@@ -113,7 +113,8 @@ wall clock and sits close to its threshold. A lone failure there is a busy machi
 
 CI (`.github/workflows/tests.yml`) enforces ruff, the tests and the Python matrix. Coverage
 and the Sonar gate are checked with `make sonar` and a `.env` holding `SONAR_TOKEN` (copy
-`.env.example`). A PR that touches only `docs/**` or `*.md` runs no CI.
+`.env.example`). A PR that touches only `docs/**` or markdown files in the repository root
+(`*.md`) runs no CI; a crate's own `README.md` does not count as one of those.
 
 1. **Ruff clean** — `uv run ruff check .` and `uv run ruff format --check .`
 2. **Tests green, coverage ≥ 80%** — CI runs the Rust tests of `physure`, `physure-script`,
@@ -159,9 +160,10 @@ These are not style preferences. Breaking one is a bug even when every test pass
   [interval-flag spec](docs/superpowers/specs/2026-11-20-interval-flag-design.md) (the catalog's
   `interval` flag, not the unit's name, makes an interval) before touching temperatures.
 - **Reserved names cannot be bound by any program** (`physure-script/src/reserved.rs`):
-  keywords, literals, the core functions and, while imported, a module's functions. The
-  [reserved-names spec](docs/superpowers/specs/2026-11-16-reserved-names-design.md) is the
-  table; the interpreter, `phs check`, the symbolic parser, the language server and the hosts
+  keywords, literals, the core functions and, while imported, a module's functions. The lists
+  are the constants `KEYWORDS`, `STATEMENT_WORDS`, `LITERALS` and `CORE_FUNCTIONS` in that file;
+  the [reserved-names spec](docs/superpowers/specs/2026-11-16-reserved-names-design.md) records
+  the decisions behind them. The interpreter, `phs check`, the symbolic parser, the language server and the hosts
   all read it.
 
 ---
@@ -172,7 +174,8 @@ Each of these cost a release, a red CI run or a day. Agents have a few more in
 [CLAUDE.md](CLAUDE.md).
 
 **Pushing.** `python scripts/install_pre_push_hook.py` installs a pre-push hook that runs
-`scripts/pre_push_clean_test.py --quick`: ruff, `cargo test -p physure -p physure-script -p
+`scripts/pre_push_clean_test.py` (every Python version in `TEST_PYTHON_VERSIONS` of `.env`;
+pass `--quick` or set `PREPUSH_QUICK=1` to test only the current one): ruff, `cargo test -p physure -p physure-script -p
 physure-cli -p physure-lsp`, a `maturin build --release` wheel, and pytest in a fresh virtual
 environment. It took 15 to 25 minutes per push in the 0.5.0 cycle. Let it run; never
 `--no-verify`. A push of only tags that point at commits already on a remote branch skips it

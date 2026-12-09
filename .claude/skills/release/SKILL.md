@@ -14,7 +14,7 @@ version file.
 
 | Package | Bump workflow (manual trigger) | Release workflow (started by the bump) | Tag prefix | Registry |
 |---|---|---|---|---|
-| `physure` (Python) | `bump-release.yml` — bumps `physure-python/physure/__init__.py` | `release.yml` | `vX.Y.Z` | PyPI (Trusted Publishing) |
+| `physure` (Python) | `bump-release.yml` — bumps `physure-python/physure/__init__.py` and `physure-python/pyproject.toml` | `release.yml` | `vX.Y.Z` | PyPI (Trusted Publishing) |
 | `physure` (Rust crate) | `bump-core-release.yml` — bumps `[workspace.package] version` in root `Cargo.toml` | `core-release.yml` — also builds and attaches prebuilt `phs` + `physure-lsp` binaries (5 platforms) to the GitHub release | `core-vX.Y.Z` | crates.io (Trusted Publishing) |
 | `physure-java` | `bump-java-release.yml` — bumps `physure-java/pom.xml` | `java-release.yml` — builds native JNI libs (5 platforms), publishes via Sonatype Central Portal | `java-vX.Y.Z` | Maven Central (`io.github.alexisrx96:physure`) |
 | `physure` (npm/WASM) | `bump-wasm-release.yml` — no `bump` part: it brings `physure-wasm/package.json` to the workspace version and tags it, so run it **after** the core bump | `wasm-release.yml` | `wasm-vX.Y.Z` | npm (Trusted Publishing) |
@@ -30,7 +30,8 @@ Verified on 0.3.0, 0.4.0 and 0.5.0. The order is:
 
 1. The work is merged by PR (a merge commit keeps one commit per change).
 2. A `docs(changelog): cut X.Y.Z` PR moves `[Unreleased]` to the new version
-   with its date and tags (as #66 did for 0.2.4 and #69 for 0.3.0). A PR that
+   with its tags and the UTC date of the `v*` tag (as #66 did for 0.2.4 and #69
+   for 0.3.0; fix the date if the tag lands on another day). A PR that
    only touches `*.md` runs no CI: `tests.yml` has `paths-ignore: '*.md'`.
 3. Trigger the `bump-*` workflows **one at a time**, each with
    `-f bump=minor` (or `patch`/`major`). They commit, tag and push straight

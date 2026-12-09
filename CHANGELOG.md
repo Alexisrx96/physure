@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-05
+## [0.5.0] - 2026-12-07
 
 **Tags:** `v0.5.0`, `core-v0.5.0`, `java-v0.5.0`, `wasm-v0.5.0`
 
@@ -101,7 +101,7 @@ Embedders of the Rust core: the `interval` flag of the catalog, `UnitRegistry::e
   - **The unit of the answer may be the coherent one.** The value at the point itself, where the expression is continuous, is still taken at the point as written (`limit("x", "x", 2 km)` is `2.0 km`), but an extrapolated answer whose unit comes from the variable is given in the coherent unit (`limit("x/sin(x/(1 m))", "x", 0 mm)` is given in `m`, it was `1000 mm`), and a refusal message shows the coherent unit (except the refusal of an uncertain point, which shows the point as written).
 - **`phs eval` reports a second problem on a line the checker flagged** (audit T1; commits `5538761` and `5434e1d`). The report dropped every interpreter error on a line the checker had already flagged, so `undefined_fn(1) + (1 m + 1 s)` showed only the dimension mismatch and the undefined function appeared after the first was fixed. The interpreter's error is shown now when it is not the problem the checker said. The two word one problem differently, so `check::explains` matches the wording of the problem's kind and what it names (the same unit, function, parameter, binding or temperature operation): `undefined_fn(1) + 5 fooz` and `("a" + 1) + 5 fooz` report both problems. A problem said by both is still said once, and so is a dimension error (`Unit mismatch`) or a bad exponent on a line where the checker flagged one of that kind, because the interpreter's words do not say which operands failed. `ok` and the findings of programs with one problem per line do not change.
 
-## [0.4.0] - 2026-11-15
+## [0.4.0] - 2026-11-16
 
 **Tags:** `v0.4.0`, `core-v0.4.0`, `java-v0.4.0`, `wasm-v0.4.0`
 
@@ -288,7 +288,7 @@ Frozen files and `phs eval`, `phs unit`, `phs mcp`, `phs check` are new in this 
 - **A Java `UnitRegistry` uses the catalog it was built from, and no longer rebuilds it on every call.** The native side ignored the registry handle: every call (`getUnitExponents`, `getUnitPowers`, `getUnitScale`, `getCategories`, and the quantity operations) parsed the embedded catalog again, about 0.8 ms each, and a registry made with `UnitRegistry.fromContent(...)` or `new UnitRegistry(path)` threw the custom conf away, so a unit defined there was "unknown" (`getUnitScale("fur")` failed after `furlong = 201.168, L, [fur]`). The handle now owns its catalog, the embedded one parsed once per process plus the custom conf, so those calls take about 3 microseconds (`getUnitScale`) and 11 (`getUnitPowers`) and a custom unit is known to the registry that has it and to no other. `evaluate` costs about 0.4 ms per call, which is the PHS interpreter and not the registry; it now reads the registry's own catalog too (see the entry on PHS evaluation). Present in the Java artifact up to 0.3.0.
 - **Java `UnitRegistry.getUnitExponents` no longer answers a fractional power with its numerator.** It returned the exponent's numerator only, so `s^0.5` was `{s=1}`, `m^1.5` was `{m=3}` and `Hz^0.5` was `{s=-1}`: a wrong dimension with no error (found by the contract test above; the WASM binding was fixed for this in August, the Java one was not). `getUnitExponents` keeps returning `Map<String, Integer>` and now throws `PhysureException` for a unit that has a fractional exponent, naming `getUnitPowers`; whole exponents are unchanged. Present in the Java artifact up to 0.3.0.
 
-## [0.3.0] - 2026-10-29
+## [0.3.0] - 2026-10-30
 
 **Tags:** `v0.3.0`, `core-v0.3.0`, `java-v0.3.0`
 
@@ -470,6 +470,7 @@ Frozen files and `phs eval`, `phs unit`, `phs mcp`, `phs check` are new in this 
 
 ### Added
 - **PHS CLI i18n/LaTeX fixes** and cross-platform installer improvements (#40).
+- **The `physure-script` crate** (the PHS engine) joins the workspace (#40).
 - **Auto-loading of `ext/*.py` functions** into PhysureScript interpreters.
 - **Native `.rs` plugin FFI** with rich value types and hot-reload support.
 - **`phs new-plugin` scaffold** command in CLI.
@@ -524,7 +525,7 @@ Frozen files and `phs eval`, `phs unit`, `phs mcp`, `phs check` are new in this 
 
 ### Changed
 - **Complete rebranding** from MeasureKit to **Physure**.
-- **Monorepo Cargo Workspace** restructure: `physure-core`, `physure-script`, `physure-python`.
+- **Monorepo Cargo Workspace** restructure: `physure-core`, `physure-python`.
 - Simplified `physure-python` package layout to flat `physure-python/physure`.
 
 ### Added

@@ -107,5 +107,5 @@ D = 2.01410177812, 0.00000000012, standard
    `PHYSURE_LANGUAGE_GUIDE.md`, or the test
    `the_committed_language_guide_is_what_phs_doc_prints` of `physure-cli` fails.
 
-6. **Run the tests**: `uv run pytest tests/ -x -q`. Add a conversion test
+6. **Run the tests**: `cd physure-python && uv run pytest tests/ -x -q`. Add a conversion test
    if the unit has a nontrivial factor or offset.
