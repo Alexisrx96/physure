@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.5.0 (evidence: commits f113796 to 0f48b71; CHANGELOG 0.5.0, "A name with no value is an error"). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** A bare name with no binding, no `pi`/constant and no unit symbol is the error `` `foo` has no value `` in the interpreter, instead of evaluating to the text `"foo"`.
 
 **Architecture:** The last branch of `eval_identifier` becomes the error. The only working program that relied on the fallback is the format spec (`x: base`, `x: .2f`), which the parser builds as `format(x, Identifier(spec))`; it is read as text before the change. The two patches that detected "a name that evaluated to its own text" disappear (the condition keeps its Bool hint). `check::explains` learns the new wording so the report does not say one problem twice.

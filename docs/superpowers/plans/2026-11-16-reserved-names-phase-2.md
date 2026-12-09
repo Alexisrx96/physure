@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.5.0 (evidence: commits 5dad248 and 29d8d88). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** `phs check` reports a reserved-name binding before the program runs, a symbolic text refuses the words PHS reads as something other than a name, and the language server forgets what a deleted `use` unlocked.
 
 **Architecture:** The decision about what an import unlocks, or why it is refused, moves from `PhsInterpreter::unlock_domain` into one pure function of `reserved.rs` (`plan_import`), so the interpreter and the checker give the same answer. The checker's pre-pass walks the top-level statements in order, keeping what has been unlocked and what is held. The symbolic parser asks `reserved::static_kind` for a bare name. The language server clears and replays the imports of the new text when an import is added, changed or removed.

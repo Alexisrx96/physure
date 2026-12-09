@@ -541,7 +541,7 @@ values were measured on the branch commit before each fix (`phs` built from it),
 | X31 | Python read a missing system file as an empty one and fell back to a same-named file in the working directory | `create_system("absent.conf")` a base-catalog system; a `decoy.conf` in the working directory was read | `FileNotFoundError` naming the file, for both | `d965bf0` |
 | X32 | The pydantic dict validator built `create_system("si.conf")`, a file that never existed (found by X31's fix) | `Model(q={"magnitude": 2, "unit": "m"}).q.system.name` `"Default"`; an unknown system name a base-catalog system | `"SI"` (`international.conf`); a `ValidationError` naming the file | `d965bf0` |
 
-### 11.2 Open (not fixed on the branch)
+### 11.2 Findings left open on the branch, and their status at 0.5.0 (20 of 22 resolved, T16 decided to stay an error, only T14 open)
 
 | ID | file:line | What | Probe (branch build) | Decision needed |
 |---|---|---|---|---|
@@ -576,9 +576,10 @@ WASM, no `≈` mapping in the Rust code generator) are C6 items of §5, owned by
 core's `Quantity::phs_compare` (the Java `==` is no longer `.equals`; the Python generator's two-argument `assert(a, b)`
 still calls `approx_eq` in the left operand's unit, `codegen/python.rs:92-98`, and stays open), and the core's
 comparison is exposed as `_core.Quantity.phs_compare`/`physure.ext.helpers.phs_compare` (Python), `Quantity.phsCompare`
-(Java) and `Quantity.phsCompare` (WASM). Still open for Phase 5: Python `Quantity.__eq__` (exact after conversion),
-`PyQuantity.__eq__`, the `approx_eq` defaults (`0.1` / `1e-5`), Java `approxEquals` (absolute `1e-6`) and Java
-`Quantity.equals` (same unit and bits), which do not use that comparison.
+(Java) and `Quantity.phsCompare` (WASM). Python `Quantity.__eq__` is no longer exact after conversion: since 0.5.0 `==`
+and `hash` read the coherent value, converted exactly by the core and rounded once (CHANGELOG 0.5.0, "`==` and `hash` of a
+quantity agree"). Still open for Phase 5: `PyQuantity.__eq__`, the `approx_eq` defaults (`0.1` / `1e-5`), Java
+`approxEquals` (absolute `1e-6`) and Java `Quantity.equals` (same unit and bits), which do not use that comparison.
 
 **Still open after Phase 4b** (each a row of `docs/conf_coverage.md` with its owner; none was decided on the branch):
 

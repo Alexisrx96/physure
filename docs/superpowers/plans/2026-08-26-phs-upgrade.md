@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commit 5d7b4e96; `physure-cli/src/upgrade.rs`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Design spec:** `docs/superpowers/specs/2026-08-26-phs-upgrade-design.md` — read it first; this plan implements it exactly.
 
 **Goal:** Add `phs upgrade` (downloads the latest published `core-v*` release binary) and `phs upgrade --nightly` (rebuilds from `main`'s tip via `cargo install`, but only when a relevant crate actually changed since the running build), plus the `phs --version`/`-V` flag both paths need to compare against.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Superseded by commit 72eb5b87 (2026-07-31, in 0.2.4), which deleted the Python PHS: this plan was executed in July 2026 as the Python MKML (`physure/ext/grammar.py`), and PHS is now Rust (`physure-script`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add a general `name(args)` call-syntax mechanism to MKML (`physure/ext/grammar.py`) with a fixed dispatch table of built-in math functions (`abs`, `sqrt`, `round`, `floor`, `ceil`, `min`, `max`, `sin`, `cos`, `tan`, `exp`, `log`, `ln`), migrating the existing hardcoded `sqrt(...)` special case into it. Both `.mkml` file evaluation and the REPL use this automatically since both call `GrammarInterpreter` in this one file.
 
 **Architecture:** Add a `,` token, a `_call_args()` parser method, and a module-level `_FUNCTIONS` dispatch table (`name -> (min_arity, max_arity, callable)`) to `physure/ext/grammar.py`. `_ExprParser._atom()` gets one new branch: an `IDENT` token whose value is a `_FUNCTIONS` key and is immediately followed by `(` is parsed as a call and dispatched. Every dispatched callable delegates to Python builtins (`abs`, `round`, `min`, `max`, `math.floor`, `math.ceil`) or to `Quantity`'s own bound methods (`.sin()`, `.cos()`, `.tan()`, `.exp()`, `.log()`, with a `math` module fallback for bare numbers) — no new unit-handling logic is written; `Quantity` already does it correctly.

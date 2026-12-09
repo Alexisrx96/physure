@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.3 (evidence: PR #40, commit ffe6e55a, which adds `physure-script/src/phs.pest`). The targets have grown since: `physure-script/src/codegen` now has Python, Rust, Java, JavaScript/TypeScript, `.proto` and `.md` generators. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Implement a production-ready `pest`-based PEG compiler and multi-target transpiler (Python, Rust, Java) for the `.phs` Physics/Math DSL within `physure-script`.
 
 **Architecture:** A three-stage compiler pipeline (Pest Parser → Symbol Resolver → Tree-Walk Interpreter) coupled with a pluggable `CodeGenerator` trait engine emitting target code for Python, Rust, and Java. Follows SOLID (SRP, DIP, OCP) and DRY principles.

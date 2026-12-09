@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commit 859c8364 and the commits after it; `physure-lsp/src/incremental.rs`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Replace `physure-lsp`'s full-file reparse-and-re-execute on every keystroke with
 per-statement, dependency-aware incremental re-evaluation, so an edit to one statement doesn't
 re-run statements nothing it touches depends on.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commit 85f2ef0e, the changelog and audit status). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Remove the nine places where the engine gives a **wrong answer without an error** because a magic number is applied in the wrong unit, or a numerical method guesses instead of estimating its error. Rule of the project: *if an operation cannot preserve a dimension, a factor or an uncertainty, it raises; a wrong answer with confident units is worse than an exception.* This track runs **before** Phase 4b (data migration) so that nothing is frozen, witnessed or migrated on top of a wrong behaviour.
 
 **Source:** `docs/superpowers/audits/2026-11-14-code-resident-numbers.md` §4 (class B items B8, B10, B14, B16, B17, B18, B19, B20, B22), each with file:line and a probe. Every probe in the audit must be **re-run before the change and after it**: the "before" run goes into the commit message of the fix, so the defect is documented as measured.

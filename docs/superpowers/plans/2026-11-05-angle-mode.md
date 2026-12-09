@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commit f26cbc16; CHANGELOG 0.4.0, "A conversion reads the radian and the steradian as 1"). This plan is stage A only: the later stages B (`@angles(dimension) { }` blocks) and C of the design were not built (`@angles` appears nowhere in `physure-script/src`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** A conversion (`=>`, `to`, an annotated parameter, the registry's plan) reads the radian and the steradian as 1, as SI Table 4 does, while sums and comparisons keep refusing every angle against a plain number; `angle_mode = dimension` brings back today's behaviour exactly.
 
 **Architecture:** One new setting (`AngleMode`, copied from `PropagationMode`) and one small piece of catalog data (`[Compatibility]`: which markers a conversion may read as 1, and which unit is `periodic`). A new `RationalUnit::convertible_to` runs the strict dimension comparison first and consults the data only when it fails; it is called from exactly three conversion sites. A boolean `periodic` on `RationalUnit` lets the check see the hertz.

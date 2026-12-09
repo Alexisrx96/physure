@@ -1,5 +1,7 @@
 # PHS → JS/TS Codegen Implementation Plan
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commit 8bcc7c18, PR #55), but the emitted API changed in 0.5.0 (CHANGELOG 0.5.0, "The JavaScript and TypeScript targets emit code that runs on the real package", audit T19): `Quantity.of(...)` and `getValue()` in this plan are not what the generator writes now (`new Quantity(v, "unit")` and the `value` getter); read `physure-script/src/codegen/js.rs` and `tests/golden/js`. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Design spec:** `docs/superpowers/specs/2026-08-11-phs-js-ts-codegen-design.md` — read it first; this plan implements it exactly.

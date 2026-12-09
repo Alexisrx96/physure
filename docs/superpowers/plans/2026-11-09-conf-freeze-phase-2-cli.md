@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commits e645b1be and 71a297c4), but `--allow-engine-mismatch` (S3, and the `verify` line) was removed in commit 2740a622 (Phase 3, 0.4.0) because it never changed anything. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Give people the eight commands of the design (`phs conf`/`status`, `show`, `freeze`, `verify`, `diff`, `update`, `seal`, `history`) over the core API of Phases 1a–1d, so an audited site can freeze, inspect, compare and re-seal a configuration without writing Rust.
 
 **Architecture:** Everything that *decides* lives in the core as pure, tested functions (`physure_core::frozen::report`: `inspect`, `compare`, `history_rows`, `entries_with_origin`); the CLI (`physure-cli/src/conf.rs`) only parses arguments, calls the core, renders text or JSON, asks for confirmation and sets the exit code. Bindings (Phase 5) reuse the same report types. Witnesses are Phase 3: `--witness` and `--run` are not accepted yet.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.5.0 (evidence: commits d0beea2, 15c2c9a and 14d6f66). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** A value a host gives or an equation call names is local and may be named like a function (`sigma`); a host or a plugin cannot install a function under a reserved name; the language guide lists the reserved names from the table and a test keeps the committed guide in sync; the Python binding is built and its suite run against all of it.
 
 **Architecture:** One new rule, "local bindings", in `globals.rs` (`refuse_local_binding`): a name bound for one run only (a value a host gives, an argument of an equation call) never shadows a call, so only what the language reads as something else (keyword, literal) and `pi`/the catalog constants are refused. A new `PhsInterpreter::refuse_function_name` (static classes + the functions of imported modules) guards `register_fn` and `install_dynamic_externals`. The guide section is built in `generate_language_docs_md()` from the same tables and compared with the committed file by a CLI test.

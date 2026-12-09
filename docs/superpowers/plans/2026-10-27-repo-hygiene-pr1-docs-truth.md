@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: merge a5296d29, which carries PR-1, e.g. commit ddacc501). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Make every command and claim in `CLAUDE.md`, `CONTRIBUTING.md`, `structure.md` and the root `Makefile` match what the code does.
 
 **Architecture:** Docs-only. A handful of exact-text edits, each checked by running the documented command or by grep, then one strict docs build. Design: `docs/superpowers/specs/2026-10-27-repo-hygiene-onboarding-design.md`.

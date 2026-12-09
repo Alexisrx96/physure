@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commit 5e70f1cd and the commits around it). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Close the last three `a2a` import exceptions, the ones where the model reaches a service, so that the only exceptions left in the layering contract are the ones A1 removes (plus the documented `__version__` one). The contract test from PR A proves it: its exception list shrinks by exactly these imports.
 
 **Architecture:** Four commits, one per mechanism. (1) The parser that splits `"10 m/s"` into a value and a unit moves from `QuantityFactory` to the model (`domain/measurement/quantity_text.py`); the factory and the Pydantic schema of `Quantity` both use it. (2) `trace_formulas`, which builds a `FormulaTracer`, moves from the kernel's tracer-state module to the tracer's own module; the kernel keeps only the `ContextVar` and its accessors. (3) `domain.symbolic.*` is classified as services in the layer map: it is a client of `Quantity` and of the function service, not part of the model. (4) The `a2a` label is retired from the documentation, because no record uses it any more. Design: `docs/superpowers/specs/2026-10-27-a2-layering-contract-design.md`, row "D".

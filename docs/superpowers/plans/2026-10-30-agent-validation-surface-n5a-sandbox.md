@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commits e7db48fa and a2cac830). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** `PhsInterpreter::sandboxed(Limits)` runs untrusted PHS text without reading files, loading plugins, writing files, overflowing the native stack, running past a deadline or drawing unseeded random numbers.
 
 **Architecture:** a `Limits` value carried by the interpreter; every user-function call goes through `call_function_node_at`, which counts depth in a thread-local and checks the deadline; statements and loop items check the deadline too; the mesh-export builtin and the `for`/`parallel_map` rayon paths read the flags. `physure-core` gets a scoped seed for its two `thread_rng()` sites.

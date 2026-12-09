@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.0 (evidence: commit 88a5d7c1; no `IS_CORE_AVAILABLE` is left in `physure-python/physure`, and `CoreQuantity` stays as the base container of `Quantity`, it is not a fallback). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Remove the permanently-dead try/except in `quantity.py` that pretends a real Rust
 `Quantity` import might be used but never is, rewrite `CoreQuantity`'s docstring to state why it
 actually exists, and delete two other vestigial `IS_CORE_AVAILABLE` flags — all with zero

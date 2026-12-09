@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.3 (evidence: PR #40, commit ffe6e55a; `html.rs` and `protocol.rs` in `physure-cli/src`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Provide zero-server standalone HTML visualization (`phs script.phs --view` / `file://`) and cross-platform protocol registration (`phs register-protocol` / `phs://path/to/script.phs`).
 
 **Architecture:**

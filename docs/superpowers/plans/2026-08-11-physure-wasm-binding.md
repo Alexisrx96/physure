@@ -1,5 +1,7 @@
 # physure-wasm Implementation Plan
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: tag `wasm-v0.4.0`, the `physure` npm package; the crate was scaffolded in commit e46eb596, 2026-08-11). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a new `physure-wasm` Cargo workspace crate that exposes `Quantity`, `UnitRegistry`, and `PhyFunction` to JS/TS via wasm-bindgen, publishing to npm as `physure`, matching `physure-java`'s public API surface.

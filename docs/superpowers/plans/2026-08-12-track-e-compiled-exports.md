@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: PR #58, commit c27c02cb). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Turn an already-`export`ed PHS function into a `.proto` interface contract and a `.md`
 doc file (generated from new `///` doc comments) unconditionally, plus an optional compiled
 `.dll`/`.so`/`.dylib` via `phs export <script.phs> --fn <name> [--native] [-o <dir>]`.

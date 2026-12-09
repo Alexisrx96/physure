@@ -1,5 +1,7 @@
 # Parsing a unit without copying the catalog — plan
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commit d89eba4b). The boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Spec:** `docs/superpowers/specs/2026-11-01-parse-expression-without-catalog-copy-design.md`
 **Branch:** `perf/parse-expression-no-copy` (worktree `.claude/worktrees/parse-no-copy`), off `main` @ `7786740`.
 **Commit rule:** every commit ends with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`; nothing is pushed or merged without the maintainer's word.

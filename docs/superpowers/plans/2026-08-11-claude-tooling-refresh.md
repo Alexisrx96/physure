@@ -1,5 +1,7 @@
 # Claude Tooling Refresh (Phase 1) Implementation Plan
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: PR #54, merge f6f81b4b), phase 1 only, as the title says. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix every stale path/reference left behind by the `physure_core`/`physure` → 7-crate workspace rename, in both Claude Code tooling (`CLAUDE.md`, hooks, skills) and human docs, and add a deterministic guard so `structure.md` (the one doc that's current) can't silently drift again.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: merges 0716cfac and 24f0c62d, Track C follow-up groups A and B). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Close the gaps found by the final holistic code review of Track C (Breakpoints), run
 after all five task groups were merged. The flagship gap: `step`/`next`/`finish` are no-ops —
 the interpreter discards every `DebugAction` a hook returns, so once any breakpoint exists,

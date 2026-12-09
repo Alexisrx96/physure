@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commit 1e6c6469 adds `Quantity::phs_assert` and `phs_exact_assert`). Extended later by 2026-08-26-phs-boolean-logic-and-assertions.md. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add `assert(actual, expected)` and `exact_assert(actual, expected)` as PHS builtins that work identically in the interpreter and in every transpile target (Rust, Python, Java, JS, TS), so a failed assertion is a hard runtime failure in whichever environment computes the wrong physics.
 
 **Architecture:** Implement the comparison once in `physure-core` (`Quantity::phs_assert` / `phs_exact_assert`, backed by the existing `approx_eq` and `RationalUnit::PartialEq`), dispatch it from the interpreter's builtin table, and add one new codegen emission arm per transpile target that calls the equivalent method on that target's runtime `Quantity` type. Java and WASM need new thin wrapper methods on their runtime `Quantity` classes (JNI / wasm-bindgen); Python needs none — its existing `approx_eq`/`__eq__` on `PyQuantity` already implement the exact semantics needed, so generated Python emits native `assert` statements calling them directly.

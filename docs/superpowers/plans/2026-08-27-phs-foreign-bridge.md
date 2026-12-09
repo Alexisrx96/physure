@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commits 21c5a52c onward; `physure-script/src/module.rs`, `physure-python/physure/module.py`); the plan records its own deviations. The boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Design spec:** `docs/superpowers/specs/2026-08-27-phs-foreign-bridge-design.md`
 
 **Goal:** Enable external host languages and services to directly load `.phs` repositories at runtime, introspect function signatures, dynamically execute calculations with dimensional coercion, and chain/compose mathematical formulas with end-to-end unit and uncertainty safety.

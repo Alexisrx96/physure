@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Superseded by commit 72eb5b87 (2026-07-31, in 0.2.4), which deleted the Python PHS: this plan was executed in July 2026 as the Python MKML (PR #38, merge dd7e8f20; every box ticked in 83a7be37), and PHS is now Rust (`physure-script`). The boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add user-defined functions (`f(x) = expr`), optional per-parameter dimension typing (`f(x: m) = expr`), `let...in` local bindings scoped to function bodies, recursion with a configurable depth limit, and display-text blocks (```` ```text``` ````) to MKML — plus a minimal ternary operator and comparison operators, added to the grammar so recursive functions (factorial, Fibonacci) can actually terminate.
 
 **Architecture:** All work lands in the single existing file `physure/ext/grammar.py` (the "no-AST" recursive-descent interpreter shared by `.mkml` files and the REPL). Function bodies are stored as raw token lists (`UserFunction.body_tokens`) and re-parsed with a fresh `_ExprParser` on every call — the same "parse and eval in one pass" style already used everywhere else in this file. `let`/`in` and comparison/ternary syntax are recognized by adding new precedence levels to the existing recursive-descent expression grammar, not by introducing a separate reserved-word list.

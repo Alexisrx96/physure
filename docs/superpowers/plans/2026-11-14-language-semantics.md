@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commit e7cdbac1, with 9bed746f and ee9f7f19 among the fixes). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Close the five language-level findings the audit track left open (`docs/superpowers/audits/2026-11-14-code-resident-numbers.md` §11.2: B26, T11, T1, T6, T10), with the owner's decisions of 2026-11-14, so that PHS reads and compares the way mathematics and every formal language do, and nothing is decided by a convention the user cannot see.
 
 **Owner decisions (2026-11-14):**

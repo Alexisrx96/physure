@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commit 84ba38fc onward; CHANGELOG 0.4.0, Java entries). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Java `Quantity` objects carry the sources of their uncertainty across JNI, so correlation, degrees of freedom and expanded uncertainty work in Java as in the core, and function and equation calls bind quantities by value.
 
 **Architecture:** The core owns the lineage; Java carries `(id, contribution)` pairs and hands them back. Four small core pieces (`from_sources`, `sources`/`display_sources`, `new_source_id`, `PhsInterpreter::run_program_with`), then the JNI layer, then the Java classes. Spec: `docs/superpowers/specs/2026-11-02-java-provenance-design.md`.

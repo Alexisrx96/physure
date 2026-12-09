@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commit 2129d968; plan fixes after replaying it in 19d3c167). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** a core `UnitRegistry` can take the definitions a unit system is made of (units, prefixes, levels of a quantity, units of a new dimension such as money) from text, all or nothing, with every problem reported, and the extension exposes it as `UnitRegistry.extend_conf`. Nothing in Python consumes it yet (step 2b).
 
 **Architecture:** `parse_physure_conf` becomes a thin lenient wrapper of `parse_conf`, which reports what it cannot read; `extend_registry` is the strict reading (a refused text leaves the registry as it was, `[Settings]` is not applied). The registry remembers the base unit of each dimension symbol so that a later text starts from it, and `$` is a dimension symbol. A level may have the dimensions of a quantity (`dBW`).

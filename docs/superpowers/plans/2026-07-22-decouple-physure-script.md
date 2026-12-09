@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.3 (evidence: PR #40, commit ffe6e55a, which adds `physure-script` as its own crate; `physure-core/src` has no `phs` or `codegen` module). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Re-architect the Cargo workspace into modular crates: `physure-core` (pure physical quantities & math engine), `physure-script` (PHS DSL parser, AST, interpreter, codegen transpilers), and `physure-cli` (CLI binary tool `phs`).
 
 **Architecture:**

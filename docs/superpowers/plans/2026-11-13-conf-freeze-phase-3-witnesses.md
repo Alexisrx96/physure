@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commits 3f3ddac8, 2740a622 and 5c3b148c). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** A frozen file also pins *behaviour*: a built-in battery of about 40 reference calculations and any number of user scripts are evaluated at `freeze`, their results stored bit for bit in the sealed `[Witness]` block, and re-evaluated by `phs conf verify --run`. A change the engine pin cannot see (another CPU or C library, a library change the version string does not reflect) becomes a reported, bit-exact difference. `update` and `seal` can no longer change a validated result silently.
 
 **Architecture:** The model already carries `[Witness]` pairs and `WitnessScript`s inside the seal (Phase 1a; the rule "every `user.*` key names a script and vice versa" is `Problem::WitnessKeys`). This phase adds (a) `physure_core::frozen::witness`: the result type, the `[Witness]` value format, the built-in battery (core APIs only, no script dependency), the comparison and its report; (b) the CLI glue that evaluates user `.phs` scripts with the machinery of `phs eval` (`physure-script` is above the core, so the core takes the evaluator as an argument and never depends on it); (c) the commands: `freeze --witness`, `verify --run`, the witness-drift rule of `update`/`seal`, `status`.

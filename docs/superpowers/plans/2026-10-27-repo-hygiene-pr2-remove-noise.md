@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commits 1f1dcfa0, 43599c69, 93ea1608 and a8e35bb7, which excludes `docs/superpowers` from the published site). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Delete dead and misleading files from the repo root, stop tracking generated and tool-cache files in a confusing way, and keep AI planning documents out of the published docs, with no change in runtime behaviour.
 
 **Architecture:** Plain file removals and moves plus four small config edits, each preceded by a check that nothing references the file. Verified by a strict docs build before and after, and by `cargo metadata --locked`. Design: `docs/superpowers/specs/2026-10-27-repo-hygiene-onboarding-design.md`.
