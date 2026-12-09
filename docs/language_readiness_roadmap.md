@@ -21,7 +21,8 @@ has its own exit criteria and can merge on its own timeline:
 
 - **Track A — Loops**: a `for`-expression (vectorized, functional) and a `while`-statement
   (imperative, for convergence loops like Newton's method) added to the PHS grammar, interpreter, and
-  all three codegen targets (Python/Java/Rust).
+  the codegen targets (Python/Java/Rust when this was written; JavaScript and TypeScript were added later, so
+  there are four targets now).
 - **Track B — Concurrency**: transparent data-parallelism (`rayon`) under existing array builtins and
   the new `for`-expression, plus an explicit `parallel_map(fn, vector)` builtin for user-defined
   functions across independent work items (parameter sweeps, Monte Carlo trials).
@@ -174,7 +175,7 @@ decorator_registry -.->|"future sugar, e.g. @export\nas an alias for Statement::
 
   **Why `declared` has to be tracked explicitly**: `call_function_node` builds each call's env by
   cloning whatever was visible at the call site and overlaying params
-  ([interpreter/expressions.rs:444](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/interpreter/expressions.rs#L444)) — there is no parent-scope
+  ([interpreter/expressions.rs:714-717](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/interpreter/expressions.rs#L714-L717)) — there is no parent-scope
   pointer to walk. So `ctx.env` inside a one-line helper contains the helper's params *and* every
   global, indistinguishably, in the same flat map. `StackFrame::declared` is what lets the debugger
   tell them apart without re-walking values: a name is local to a frame if it's a parameter or is
@@ -234,7 +235,7 @@ decorator_registry -.->|"future sugar, e.g. @export\nas an alias for Statement::
   under it), `break <line>[:cond]` / `break fn <name>`, and `step`/`next`/`finish`/`continue`
   mapping to the four `DebugAction`s. Splitting `locals`/`globals` instead of one flat dump matters
   precisely because `ctx.env` is a full clone-and-overlay of everything visible at the call site
-  ([interpreter/expressions.rs:444](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/interpreter/expressions.rs#L444)) — without the split, `locals`
+  ([interpreter/expressions.rs:714-717](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/interpreter/expressions.rs#L714-L717)) — without the split, `locals`
   inside a one-line helper would print every global too. First consumer of `DebugHook` — proves the
   hook and `Inspection` design before DAP commits to them.
 
@@ -256,10 +257,11 @@ decorator_registry -.->|"future sugar, e.g. @export\nas an alias for Statement::
 
 ## 6. Track D — Incremental LSP Evaluation
 
-Confirmed directly in the current code: `physure-lsp`'s `on_change` builds a fresh
-`PhsInterpreter::default()` and calls `run_statement` for every statement in the file, on every
-keystroke, with no caching ([main.rs:409-447](https://github.com/Alexisrx96/physure/blob/main/physure-lsp/src/main.rs#L409-L447)). This track
-replaces that with dependency-aware incremental re-evaluation, scoped to a single open document.
+When this track was written, `physure-lsp`'s `on_change` built a fresh
+`PhsInterpreter::default()` and called `run_statement` for every statement in the file, on every
+keystroke, with no caching. This track replaced that with dependency-aware incremental
+re-evaluation, scoped to a single open document: `on_change` now calls `incremental::apply_change`
+([main.rs:182](https://github.com/Alexisrx96/physure/blob/main/physure-lsp/src/main.rs#L182)).
 
 - **Dependency graph**: for each statement, its *writes* (the name an `AssignmentNode`/`FunctionDef`
   binds) and *reads* (every `Expr::Identifier` in its expression tree) are both derivable statically
@@ -296,7 +298,7 @@ artifact. This is deliberately *not* the curated "formula repository" idea (a br
 many documented formulas with hosted on-demand builds) — that stays parked for later; Track E is
 only the single-function compile step it would eventually sit on top of.
 
-- **Trigger**: the existing `Statement::Export`/`ExportNode` ([ast.rs:39](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/ast.rs#L39))
+- **Trigger**: the existing `Statement::Export`/`ExportNode` ([ast.rs:17](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/ast.rs#L17) and [ast.rs:53](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/ast.rs#L53))
   already names which symbols are meant to be visible outside the script. Track E reuses it as the
   compile target list rather than inventing new annotation syntax.
 - **`.proto` generation**: a new `codegen::proto::ProtoGenerator`, a sibling to `python.rs`/`rust.rs`/
@@ -307,7 +309,7 @@ only the single-function compile step it would eventually sit on top of.
   contract for external consumers to generate bindings against in their own language; it is
   documentation-and-interop, not a network service PHS itself runs.
 - **`.dll`/`.so` generation**: `RustTranspiler::generate_function_def` already emits a pure-Rust
-  function, but its signature takes `Quantity` structs ([rust.rs:64](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/codegen/rust.rs#L64)),
+  function, but its signature takes `Quantity` structs ([rust.rs:124](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/codegen/rust.rs#L124)),
   which is not `extern "C"`-safe. Track E adds an FFI shim: flat `f64` in, `f64` out, with each
   parameter's unit fixed at generation time (baked in, not passed at runtime — unit-safety is
   already a compile-time property once the export's declared units are chosen). The shim
@@ -344,8 +346,10 @@ only the single-function compile step it would eventually sit on top of.
   `[profile.release] panic = "unwind"`; a rebuild of the crate with `RUSTFLAGS=-C panic=abort` brings
   the abort back. Each call of `<name>_last_error()` returns a new string (`CString::into_raw`) that
   nothing frees, so a host that reads it in a loop leaks memory; a `<name>_free_error` is a follow-up.
-- **CLI**: `phs export script.phs --fn simulate --target proto|native|all [-o <dir>]` writes
-  `simulate.proto` and/or `simulate.dll`/`simulate.so` next to the script or to `-o`.
+- **CLI**: `phs export script.phs --fn simulate -o <dir>` writes `simulate.proto` and `simulate.md`
+  (the `-o` is optional: without it they go next to the script), and with `--native` also
+  `simulate.dll`/`simulate.so`. This is the shipped form; the first sketch had a
+  `--target proto|native|all` flag.
 - **Explicitly out of scope for Track E**: a curated multi-formula library/registry, a hosted
   on-demand build service, or a generated docs site — the parked "formula repository" idea. Track E
   produces the artifacts; it does not host or catalog them.
@@ -420,10 +424,15 @@ without touching the algorithm body or writing it into engineering's control flo
   `.proto`/`.md` generation surfaces which guarantee applies, so a consumer who only calls the
   compiled artifact knows whether its signature is safe to build tooling against. Resolver rejects a
   function carrying both on the same definition.
+- **`@implicit_units` and `@precision` (added after this catalog was approved).** `@implicit_units`
+  gives a bare number passed to a parameter with a declared unit that unit; `@precision(n)` goes on a
+  variable assignment, not a function, and sets how many places or figures its value prints with
+  (it wins over the display keys). `KNOWN_DECORATORS` in `physure-script/src/decorators.rs` lists all
+  six; the [language guide](https://github.com/Alexisrx96/physure/blob/main/PHYSURE_LANGUAGE_GUIDE.md) describes both.
 - **Propagation is mandatory, not optional**: `@requires`/`@ensures`/`@range` are transpiled into the
   Track E FFI shim exactly once, via the same `RustTranspiler::generate_expr` already used for the
   function body (comparisons already lower to plain `FunctionCall`s like `op_<`
-  ([parser/statements.rs:284](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/parser/statements.rs#L284)), so no new expression machinery is needed) —
+  ([parser/expressions.rs:242](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/parser/expressions.rs#L242)), so no new expression machinery is needed) —
   see Track E's "Fallible exports" note. A contract that only the interpreter enforces and the
   compiled artifact silently ignores would defeat the reason these decorators exist.
 
@@ -625,9 +634,11 @@ non-blocking stretch/follow-on work: Track C's DAP adapter and Track D's cross-f
 
 ---
 
-## 10. Example Usage (once implemented)
+## 10. Example Usage
 
 ```phs
+use linspace from array
+
 # Track A: for-expression producing a Vector
 temps = for t in 0.0 s .. 10.0 s {
     t^2 * 1.0 m/s^2
@@ -635,22 +646,30 @@ temps = for t in 0.0 s .. 10.0 s {
 
 # Track A: while-statement for a convergence loop
 guess = 1.0
-guess = (guess + 2.0 / guess) / 2.0 while abs(guess^2 - 2.0) > 1e-9
+while abs(guess^2 - 2.0) > 1e-9 {
+    guess = (guess + 2.0 / guess) / 2.0
+}
+root = guess                            # 1.41421356237469
 
-# Track B: explicit parallel map over a parameter sweep
-results = parallel_map(fn(k) = simulate(k), linspace(0.1, 10.0, 1000))
+# Track B: explicit parallel map over a parameter sweep (it takes a named function)
+fn simulate(k) = k * 2.0
+results = parallel_map(simulate, linspace(0.1, 10.0, 5))
 
-# Track F: contract decorators — domain-expert-owned validation, stacked in
-# source order, kept separate from the algorithm body
+# Track F: contract decorators, stacked in source order, kept separate from the
+# algorithm body
 @stable
 @range(v, 0.0 m/s, 2.998e8 m/s)
 @ensures(result > 0.0 J, "kinetic energy must be positive")
-fn kinetic_energy(m, v) = 0.5 * m * v^2
+fn kinetic_energy(m, v) = 0.5 * m * v^2      # kinetic_energy(1 kg, 3 m/s) is 4.5 J
 
+# the parameter is `temp`, not `t`: in a quantity literal `t` is the unit tonne
 @experimental
-@requires(t > 0.0 K, "temperature must be positive")
-fn boltzmann_factor(e, t) = exp(-e / (1.380649e-23 J/K * t))
+@requires(temp > 0.0 K, "temperature must be positive")
+fn boltzmann_factor(e, temp) = exp(-e / (1.380649e-23 J/K * temp))
 ```
+
+The block runs as written with `phs` 0.5.0 (`boltzmann_factor(4.14e-21 J, 300 K)` is
+`0.368052410464477`).
 
 ```bash
 # Track C: CLI debugger
