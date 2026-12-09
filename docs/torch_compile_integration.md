@@ -1,6 +1,6 @@
 # Torch Compile Integration
 
-**Last Updated:** October 29, 2026
+**Last Updated:** October 30, 2026 (the table below was re-run, unchanged, on 2026-12-09: see section 2)
 
 This document details the strategies used to make `physure.Quantity` compatible with `torch.compile` (TorchDynamo/Inductor).
 
@@ -9,7 +9,7 @@ This document details the strategies used to make `physure.Quantity` compatible 
 TorchDynamo attempts to trace Python execution into a graph. It strictly forbids calls to `contextvars.ContextVar.get()` during tracing because they introduce side effects that are hard to capture symbolically.
 
 **The Fix:**
-We modified `physure.application.tracing.context.get_active_tracer` and `physure.domain.measurement.quantity.Quantity.from_input` to check `torch.compiler.is_compiling()`:
+We modified `physure.application.tracing.context.get_active_tracer` and `Quantity._resolve_uncertainty_mode` to check `torch.compiler.is_compiling()`:
 
 ```python
 if torch.compiler.is_compiling():
@@ -18,7 +18,7 @@ if torch.compiler.is_compiling():
     return None
 ```
 
-This effectively "inlines" the `Quantity` logic as pure Python operations without global state lookups during compilation.
+`get_active_tracer` returns `None` and `_resolve_uncertainty_mode` returns `("python", {})`. Two more places deal with the same problem differently: `Quantity.__init__` marks the unit static (`torch._dynamo.mark_static`) while compiling, and `get_current_system` runs eagerly under `torch.compiler.disable` instead of returning a static value. This effectively "inlines" the `Quantity` logic as pure Python operations without global state lookups during compilation.
 
 ## 2. Units and Dimensions Are Objects of the Extension
 
@@ -34,6 +34,8 @@ The breaks are counted with `torch._dynamo.explain` (torch 2.13, CPU, Python 3.1
 | `a.to('km')` | 2 | 3 |
 | `s.to('km/h')` | 2 | 3 |
 | `t.to('K')` (degC) | 2 | 3 |
+
+Re-checked on 2026-12-09 with physure 0.5.0, torch 2.13.0+cpu and Python 3.12.10 (`benchmarks/count_graph_breaks.py`, and `tests/ext/test_torch_compile.py` plus `tests/ext/test_graph_breaks.py`, 2 passed): the six rows are unchanged. The counts in the table were first taken on the 0.3.0-era work, with Python 3.14.
 
 These counts are the gate of the unit work (A1): moving the unit algebra, the conversion plans, the point/level arithmetic and the exact powers into the core left each of them where it was. A change that makes one larger is a regression, whatever it speeds up. `benchmarks/count_graph_breaks.py` produces the table (`-v` names the physure source line behind each break) and `tests/ext/test_graph_breaks.py` holds it as a baseline per torch version. (This document said 6 for `a / b`; it measures 7, stably, on torch 2.13.)
 

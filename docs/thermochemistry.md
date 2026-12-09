@@ -16,13 +16,13 @@ future work.
 
 | Section | What it holds |
 | --- | --- |
-| `[Thermochemistry:<edition>]` | a table: one line `species = ΔfH°, S°` per species, every species with its phase. The shipped one is [`legacy-python-1`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L748). |
-| `[Thermochemistry]` | your definitions, empty in the shipped file ([source](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L767)): they replace or add species of whichever edition is selected |
-| `[Chemistry] thermochemistry = <edition>` | which table is read ([source](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L1166)); the shipped file selects `legacy-python-1`. There is no alias: the name is the edition |
+| `[Thermochemistry:<edition>]` | a table: one line `species = ΔfH°, S°` per species, every species with its phase. The shipped one is [`legacy-python-1`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L755). |
+| `[Thermochemistry]` | your definitions, empty in the shipped file ([source](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L774)): they replace or add species of whichever edition is selected |
+| `[Chemistry] thermochemistry = <edition>` | which table is read ([source](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L1173)); the shipped file selects `legacy-python-1`. There is no alias: the name is the edition |
 
 A line is `species = enthalpy, entropy`: two finite numbers, ΔfH° in kJ/mol and S° in J/(mol·K), at 298.15 K and
 1 bar (100 000 Pa). Anything else (one number, three, a word, `inf`) is a problem
-([`read_thermochemistry`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/conf.rs#L1098)).
+([`read_thermochemistry`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/conf.rs#L1154)).
 
 Edition names follow the rule of the atomic weights: lower-case ASCII letters, digits and `-`, `_`, `.`,
 starting with a letter, at most 64 characters. Names that start with `legacy-`, `standard-` or `abridged-` are
@@ -42,7 +42,7 @@ A species is a **formula followed by its phase**: `H2O(l)`, `CO2(g)`, `NaCl(cr)`
 **before** the formula (a formula parser would read the `(s)` of `Ca(OH)2(s)` as a group): a trailing group of
 lower-case letters is a phase and must be one of these five; the rest must be written as a formula (element
 symbols, counts that do not start with 0, balanced parentheses). See
-[`split_species`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/registry.rs#L165).
+[`split_species`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/registry.rs#L168).
 
 - In a table `[Thermochemistry:<edition>]` every species carries its phase.
 - **There is no alias table.** A name written without its phase (`H2O`) is the **unique** phase of that formula
@@ -52,7 +52,7 @@ symbols, counts that do not start with 0, balanced parentheses). See
   same rule against the selected edition, so it replaces the edition's `H2O(l)` instead of silently losing to it.
   A formula the edition has in several phases, or in none, must be written with its phase, and two definitions
   that are one species (`H2O` and `H2O(l)`) are an error. These are errors when the data are read
-  ([`thermochemistry_table`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/registry.rs#L255)),
+  ([`thermochemistry_table`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/registry.rs#L258)),
   because the selection may come from another text; a frozen file whose sources together cannot be read this way
   is refused when it is loaded.
 - A species the data lack is an error that names the edition (and the phases it has of that formula, if any).
@@ -117,7 +117,7 @@ The core reads them through the catalog in scope (the configuration in force, a 
 - `chemistry::standard_entropy(species)`: a `Quantity` in J/(mol·K);
 
 both through
-[`UnitRegistry::thermochemistry_of`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/registry.rs#L296)
+[`UnitRegistry::thermochemistry_of`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/registry.rs#L299)
 ([source](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/chemistry/thermo.rs#L77)). Unicode
 subscripts read as digits (`H₂O`).
 

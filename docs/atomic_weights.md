@@ -28,7 +28,7 @@ Each page was transcribed as printed (digit groups, footnote letters and dashes 
 and
 [`tests/golden/ciaaw_abridged_atomic_weights_2024.tsv`](https://github.com/Alexisrx96/physure/blob/main/tests/golden/ciaaw_abridged_atomic_weights_2024.tsv).
 The block of `physure.conf`
-([`[AtomicWeights:standard-2024]`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L705)
+([`[AtomicWeights:standard-2024]`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/physure.conf#L790)
 and the sections that follow) is **generated** from those two files by
 [`scripts/gen_atomic_weights_conf.py`](https://github.com/Alexisrx96/physure/blob/main/scripts/gen_atomic_weights_conf.py)
 and is never edited by hand. Besides the two tables the block has the (empty) section `[AtomicWeights]`
@@ -379,9 +379,9 @@ must be positive and finite, a number finite and not negative, and an interval n
 no third field. These definitions apply on top of whichever table is selected (section 5.4); to carry a
 whole table of your own, put the same lines in `[AtomicWeights:<your-edition>]` and select it (section 6).
 The parser is
-[`read_atomic_weight`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/conf.rs#L377)
+[`read_atomic_weight`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/conf.rs#L1089)
 and the selector is
-[`read_chemistry`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/conf.rs#L410).
+[`read_chemistry`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/units/conf.rs#L1122).
 
 ## 9. Verification performed
 

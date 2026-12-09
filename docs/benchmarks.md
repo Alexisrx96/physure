@@ -1,6 +1,20 @@
 # Physure Performance Benchmarks
 
-Performance measurements of **`physure`** 0.3.0 (the unit and uncertainty engine lives in Rust, `physure-core`). This is the only benchmarks page in the repository: every table says which script measured it and how to reproduce it.
+Performance measurements of **`physure`** 0.3.0, taken on 2026-10-30 (the unit and uncertainty engine lives in Rust, `physure-core`). This is the only benchmarks page in the repository: every table says which script measured it and how to reproduce it.
+
+> **Status: this is the record of 0.3.0 (measured 2026-10-30), not of the current release (0.5.0).** Nothing below was
+> re-measured for 0.5.0 except the two rows of the table that follows. Since 0.3.0 the first use became faster (see
+> [the roadmap](ROADMAP.md)), so the import and first-use figures of section 1 are an upper bound for 0.5.0.
+>
+> | Re-measured 2026-12-09 on 0.5.0 | Value | Conditions |
+> | :--- | :--- | :--- |
+> | `import physure` inside a process | 13.5 to 25.6 ms (5 runs, one process each) | the local development build (Python 3.12.10, `physure-python/.venv`, `python -I`), not the PyPI wheel; Windows 11 (10.0.26300) laptop, busy with other builds |
+> | First `Q_(1.0, "m")` after the import | 84.7 to 113.9 ms (the same 5 runs) | the same |
+>
+> Not re-measured, so still 0.3.0 figures: section 2 (lineage), section 3, section 4 (tensors), section 5 (Criterion) and
+> section 6 (unit operations). Single runs of the sections 2 and 6 scripts on a loaded machine the same day gave about 1.5 to 2
+> times the values below; whether that is load or a real slowdown is not established, and the 10 % gate of section 6 has not been
+> checked against 0.5.0. Re-measure with the minimum of several runs on a quiet machine before quoting any of them.
 
 ---
 
