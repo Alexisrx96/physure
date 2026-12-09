@@ -65,13 +65,14 @@ phs coulomb.phs
 ```
 
 That's the whole workflow: write the physics as physics, run it, get units-checked numbers
-back. No project scaffolding, no import statements, no interpreter setup.
+back. No project scaffolding, no interpreter setup (a `use` is needed only for the symbolic
+`calc` module and for plugins).
 
 ## Install
 
 ```bash
-curl -fsSL https://physure.irvintorres.com/install.sh | sh          # macOS / Linux
-irm https://physure.irvintorres.com/install.ps1 | iex               # Windows (PowerShell)
+curl -fsSL https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.sh | bash   # macOS / Linux
+irm https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.ps1 | iex            # Windows (PowerShell)
 ```
 
 Both scripts detect your OS/architecture and drop a prebuilt `phs` (plus `physure-lsp` for
@@ -103,7 +104,7 @@ developer *as* the specification: it shows its work.
   checks and carries dimensions.
 - **Conversions and formatting are part of the expression.** `F => nN` converts on the spot;
   `F: .3e` sets the digits, `F: base` quotes the measurement in the units it is built from
-  (`2 kΩ: base` is `2000 A^-2 * kg * m^2 * s^-3`), and `F: frac` / `F: ifrac` write it as a
+  (`2 kΩ: base` is `2000.0 A^-2 * kg * m^2 * s^-3`), and `F: frac` / `F: ifrac` write it as a
   common or mixed fraction (`1.5 m` is `3/2 m` and `1 1/2 m`) — none of them touch the value.
 - **Uncertainty propagates automatically.** `25.0 +/- 0.5 m/s` carries its error bar through
   every subsequent operation; `a == b +/- N sigma` asserts agreement within tolerance.
@@ -123,12 +124,15 @@ developer *as* the specification: it shows its work.
 - **Function algebra.** Functions add, subtract, multiply, divide, and compose like the math
   they represent: `h = f + g`, `c = f(g)` builds `c(x) = f(g(x))` — useful for superposing
   fields, combining transfer functions, or composing calibration curves.
-- **Symbolic calculus, when you need it.** `solve("P * V = n * R * T", "T")`, `deriv(...)`,
-  `integral(...)` for algebraic derivations alongside the numeric ones.
+- **Symbolic calculus, when you need it.** After `use solve, deriv, integral from calc`,
+  `solve("P * V = n * R * T", "T")`, `deriv(...)` and `integral(...)` give algebraic
+  derivations alongside the numeric ones.
 - **String interpolation** for readable output: `"F = {F_e => nN}"`.
-- **Extensible.** `use plugin_double, plugin_sum from plugin` loads a native Rust plugin (ABI
-  v2) or a Python `.py` extension module by the same syntax — bring your own domain functions
-  without forking the interpreter. Scaffold one with `phs new-plugin myplugin --lang rust`.
+- **Extensible.** `use myplugin_double, myplugin_sum from myplugin` loads a native Rust plugin
+  (ABI v2) from the `ext/` folder next to the script (the module is the file's name). The same
+  `ext/` folder also takes `.py` extensions, but only when the script runs under Python's
+  `physure.Interpreter` (`phs new-plugin NAME --lang python`), never under the `phs` binary.
+  Scaffold a native one with `phs new-plugin myplugin --lang rust`.
 
 ## Check: dimensions, without running
 
@@ -199,6 +203,20 @@ offers four read-only tools: `evaluate` (the report above, with `source`, option
 hang cannot take the server down; a wrong program is a normal answer (`ok: false`), and `isError` is reserved for the
 tool failing to run.
 
+## Freeze: a reproducible configuration
+
+`phs conf` pins the catalog, the settings and the engine that produced a result in one sealed file,
+`physure.frozen.conf`, and makes every later change deliberate and traced.
+
+```bash
+phs conf freeze --reason "validated for the 2026 audit"   # write physure.frozen.conf
+phs conf verify --run                                     # seal, hashes, engine, and the witnesses again
+phs conf diff                                             # what this build would change
+```
+
+See the [configuration freeze guide](https://github.com/Alexisrx96/physure/blob/main/docs/conf_freeze.md)
+for what it pins and what it does not.
+
 ## Transpile: verified physics, real starting code
 
 Once a `.phs` script is validated, hand the dev team something they can build on instead of a
@@ -230,7 +248,7 @@ USAGE:
     phs serve [dir|file]     [--port 8080] [--host 127.0.0.1] [--token <secret>]
     phs doc [--save]         Markdown language guide (PHYSURE_LANGUAGE_GUIDE.md)
     phs upgrade [--nightly]
-    phs conf [status] | show [KEY] | diff [A] [B] | freeze | verify [FILE] | update | seal | history
+    phs conf [status] | show [SELECTOR] [--origin] | diff [A] [B] | freeze | verify [FILE] | update | seal | history
     phs check <script.phs|->... [--json]
     phs eval <script.phs|-> [--seed N] [--timeout-ms N]
     phs unit <symbol>

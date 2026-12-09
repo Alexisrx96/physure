@@ -12,24 +12,28 @@
 
 **Pure Rust physics engine: dimensional analysis with rational exponents, physical quantities, and uncertainty propagation.**
 
-This crate is the core of the [physure](https://github.com/Alexisrx96/physure) project. It contains all the math and none of the FFI — no PyO3, no wasm-bindgen, no JNI. The [`physure` Python package](https://pypi.org/project/physure/) statically links this crate; future WASM/Java wrappers will do the same.
+This crate is the core of the [physure](https://github.com/Alexisrx96/physure) project. It contains all the math and none of the FFI — no PyO3, no wasm-bindgen, no JNI. The [`physure` Python package](https://pypi.org/project/physure/), the [Java package](https://central.sonatype.com/artifact/io.github.alexisrx96/physure), the [npm WebAssembly package](https://www.npmjs.com/package/physure) and the `phs` CLI all link this crate.
 
 ## Features
 
 - **Exact dimensional analysis** — `RationalUnit` tracks dimension exponents as rationals, so `sqrt(m²)` is exactly `m`, never `m^0.9999`.
 - **Uncertainty propagation** — Gaussian (first-order), Monte Carlo, and Unscented Transform backends, GUM-style.
 - **Sparse covariance store** — track correlations between thousands of quantities with flat memory.
-- **Symbolic expressions** — a small compiled expression engine (stack-evaluated, ~14 ns/eval).
+- **Unit catalog** — thousands of units, prefixes and constants (CODATA 2022) read by one parser, with exact conversions, affine temperatures and logarithmic levels.
+- **Chemistry and frozen configuration** — formulas, atomic-weight editions, thermochemistry; `physure.frozen.conf` pins a catalog.
 - **Arrow IPC serialization** — cross-language data interchange.
+
+The PHS language and the symbolic engine live in the separate `physure-script` crate, not here.
 
 ## Usage
 
 ```toml
 [dependencies]
 physure = "0.5"
+num-rational = "0.4"
 ```
 
-The package is `physure`, but its library target is `physure_core`, so that is the name
+`num-rational` is needed because `RationalUnit::pow` takes a `num_rational::Rational64`, which this crate does not re-export. The package is `physure`, but its library target is `physure_core`, so that is the name
 you import under — the two differ on purpose and both are load-bearing.
 
 ```rust

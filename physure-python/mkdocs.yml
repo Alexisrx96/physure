@@ -45,6 +45,7 @@ plugins:
           paths: [physure]
           options:
             docstring_style: google
+            inherited_members: true
   - mkdocs-jupyter:
       include_source: True
   - htmlproofer:
