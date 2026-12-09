@@ -213,9 +213,12 @@ from physure import Q_
 
 x = Q_(2.0, "s", 0.2)
 y = Q_(5.0, "s", 0.5)
-
 print(x * y)                      # linear (GUM) propagation: 10 ± 1.41 s²
+
+# The mode is read when a quantity is created: build the quantities inside the block.
 with physure.propagation_mode("monte_carlo"):
+    x = Q_(2.0, "s", 0.2)
+    y = Q_(5.0, "s", 0.5)
     print(x * y)                  # (9.9176 ± 1.4409) s², seeded, so repeatable
 ```
 

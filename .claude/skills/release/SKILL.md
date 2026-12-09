@@ -30,7 +30,7 @@ Verified on 0.3.0, 0.4.0 and 0.5.0. The order is:
 
 1. The work is merged by PR (a merge commit keeps one commit per change).
 2. A `docs(changelog): cut X.Y.Z` PR moves `[Unreleased]` to the new version
-   with its tags and the UTC date of the `v*` tag (as #66 did for 0.2.4 and #69
+   with its tags and the UTC date of the `v*` tag (from 0.3.0; older headings carry the date of the cut) (as #66 did for 0.2.4 and #69
    for 0.3.0; fix the date if the tag lands on another day). A PR that
    only touches `*.md` runs no CI: `tests.yml` has `paths-ignore: '*.md'`.
 3. Trigger the `bump-*` workflows **one at a time**, each with

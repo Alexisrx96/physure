@@ -65,8 +65,8 @@ phs coulomb.phs
 ```
 
 That's the whole workflow: write the physics as physics, run it, get units-checked numbers
-back. No project scaffolding, no interpreter setup (a `use` is needed only for the symbolic
-`calc` module and for plugins).
+back. No project scaffolding, no interpreter setup (a `use` is needed for the `calc`, `array` and `plot`
+modules and for plugins).
 
 ## Install
 

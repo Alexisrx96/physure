@@ -273,7 +273,7 @@ The molar mass is not computed in the parser: `Species::molar_mass` (section 5.4
 element's weight from the catalog in scope, and the atoms of one element add linearly while the
 elements combine in quadrature (IUPAC). The original design sketched a compile-time
 `ATOMIC_WEIGHTS` table, a `Composition::parse` returning a `Vec<(String, u32)>` and a stack-based
-`SmallVec`; none of that was built (the crate has no `phf` or `SmallVec` dependency).
+`SmallVec`; none of that was built (the chemistry module uses no `phf` table and no `SmallVec`).
 
 #### 5.4. Species Struct in Rust (`species.rs`)
 

@@ -56,7 +56,7 @@ fn print_help() {
     println!("    -h, --help               Print this help information");
     println!("    -V, --version            Print version and build commit");
     println!("    -r, --repl               Start interactive PHS REPL environment");
-    println!("    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: rust; any other value is read as rust)");
+    println!("    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: from the -o extension, else rust; py, javascript and typescript are accepted; any other value is read as rust)");
     println!("    -o, --output <file>      Specify output file path (e.g. out.py, Main.java)");
     println!("    --doc, doc [--save]      Generate full Markdown reference specification");
     println!("    --tui                    Launch terminal UI dashboard mode");

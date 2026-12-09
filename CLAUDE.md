@@ -140,10 +140,10 @@ git tag -l --sort=-v:refname | head -5
 # 2. List the real commits that will enter this release
 git log --oneline --reverse <last-tag>..HEAD
 
-# 3. Move the [Unreleased] section to the new version with the UTC date of the `v*` tag
+# 3. Move the [Unreleased] section to the new version with the UTC date of the `v*` tag (the rule applies from 0.3.0; older headings carry the date of the cut)
 #    (the day the release is tagged, not the day the section is written) and its tags
-#    Example:  ## [0.2.4] - 2026-08-28
-#              **Tags:** `v0.2.4`, `core-v0.2.4`
+#    Example:  ## [0.5.0] - 2026-12-07
+#              **Tags:** `v0.5.0`, `core-v0.5.0`
 
 # 4. Create a fresh empty [Unreleased] section at the top
 ```
