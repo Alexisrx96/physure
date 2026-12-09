@@ -128,7 +128,7 @@ Python:
 - `create_system("absent.conf")` raises `FileNotFoundError` (a bare name is a packaged file and never the working directory's), and a dict-validated `Quantity` gets the system "SI", not "Default". `enable_currency()` reads the packaged `currency.conf`.
 - `parse_unit_string` moved to `physure.domain.measurement.unit_text`; `CompoundUnit.to_string(use_alias=True)` gives the unit's name; `default_system.settings` no longer holds the six ignored keys; `samples=0` or `1` raises `ValueError`.
 - `tensor + seconds` raises `IncompatibleUnitsError` and a plain array leaves a quantity's unit alone; a conversion keeps the sources of the quantity it converts.
-- While a frozen configuration is in force (`PHYSURE_CONF`, or a `physure.frozen.conf` found from the working directory upwards), `import physure` raises a `RuntimeError`: Python does not honour a frozen file yet.
+- While a frozen configuration is in force (`PHYSURE_CONF`, or a `physure.frozen.conf` found from the working directory upwards), Python raises a `RuntimeError` naming the frozen file when it first needs the catalog (the first `Q_` or `UnitSystem`, or the import of the units module): Python does not honour a frozen file yet.
 
 Rust (crate `physure`): `Quantity: PartialEq` is exact, so use `Quantity::phs_eq` for the PHS meaning; `MonteCarloBackend::from_stats` returns a `PhysureResult` and `Quantity::new_scalar` panics on fewer than two samples (`try_new_scalar` returns the error); `declare_dof` refuses to change a declared infinite number of degrees of freedom; the crate has a build script that runs `rustc -V` and reads `PHYSURE_BUILD_COMMIT`.
 
