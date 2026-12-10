@@ -5,7 +5,7 @@ none of them require the others.
 
 | I want to... | Install |
 |---|---|
-| Run `.phs` scripts from the terminal, no Python involved | [`phs` CLI](#phs-cli-the-fastest-way-in) |
+| Run `.phs` scripts from the terminal, no Python involved | [`phs` CLI](#phs-cli--the-fastest-way-in) |
 | Use unit-aware quantities from Python (NumPy/PyTorch/JAX) | [Python package](#python) |
 | Use the physics engine from a Rust project | [Rust crate](#rust) |
 | Use it from a JVM project | [Java / Maven Central](#java) |
@@ -91,7 +91,7 @@ See the [Python package README](physure-python/README.md) for the full API.
 
 ```toml
 [dependencies]
-physure = "0.4"
+physure = "0.5"
 ```
 
 The crate is pure Rust with no FFI dependencies — it's the same engine that backs the Python
@@ -109,7 +109,7 @@ Published to Maven Central as `io.github.alexisrx96:physure` (note: the module's
 <dependency>
     <groupId>io.github.alexisrx96</groupId>
     <artifactId>physure</artifactId>
-    <version>0.4.0</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 

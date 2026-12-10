@@ -1,7 +1,26 @@
 # 🤖 Exposing PHS Syntax to LLMs and SLMs — Architecture & Roadmap Specification
 
-**Status**: Architecture Proposal / Next Steps  
-**Update (2026-10-30)**: part of this is built under other names: `phs eval` (sandboxed run with structured JSON), `phs check`, `phs unit` and `phs mcp` (tools `evaluate`, `check`, `convert`, `describe_unit`, resource `phs://language`). `phs spec --prompt`, `phs spec --json` and the CI sync of section 3 are not built. See `physure-cli/README.md` ("Agents").  
+**Status (2026-12-07, release 0.5.0)**: partly built, under other names. The rest of this page is the original
+proposal of August 2026, kept as history; the [Roadmap](ROADMAP.md) tracks what is open.  
+
+What exists today, in `phs` (see `physure-cli/README.md`, sections "Check" and "Agents"):
+
+* `phs eval <file|->`: a sandboxed run that prints one JSON document (a value, unit, uncertainty and dimension per
+  statement, plus diagnostics and the Monte Carlo seed); `phs check <file|->... [--json]`: dimension errors without
+  running; `phs unit <symbol>`: what the catalog says about a unit, as JSON.
+* `phs mcp`: a Model Context Protocol server on stdio with four read-only tools (`evaluate`, `check`, `convert`,
+  `describe_unit`) and the resource `phs://language`.
+* The language reference: `phs doc` generates it from the implementation (syntax, settings, reserved names, the
+  builtins of each module, the unit catalog), `phs doc --save` writes `PHYSURE_LANGUAGE_GUIDE.md`, and a test of
+  `physure-cli` fails when the committed file differs from what `phs doc` prints. That test replaces the CI sync
+  workflow of section 3; the same text is the `phs://language` resource.
+* Reserved names: a program cannot bind a keyword, a literal, a core function or an imported module function
+  (`physure-script/src/reserved.rs`, section 1.7 of the guide), so a model cannot shadow `sqrt` or `pi` by accident.
+
+Not built: `phs spec --prompt`, `phs spec --json`, `docs/PHS_LLM_SYSTEM_PROMPT.md` and the
+`.github/workflows/sync-llm-spec.yml` workflow. The roadmap lists a machine-readable language specification as open
+work.
+
 **Author**: Alexisrx96 / Irvin Torres & Antigravity AI  
 **Date**: August 2026  
 **Project**: Physure Meta-Lang (PHS)
@@ -141,5 +160,5 @@ Use the `=>` operator: `v_kmh = 25.0 m / s => km / h`.
 
 - [ ] **Stage 1**: Add `--prompt` and `--json` flags to the `phs doc` / `phs spec` subcommand in `physure-cli`.
 - [ ] **Stage 2**: Create the `docs/PHS_LLM_SYSTEM_PROMPT.md` template file for AI assistant integration.
-- [ ] **Stage 3**: Configure the GitHub Actions workflow to keep `docs/PHS_SPEC.md` synchronized on every push.
+- [ ] **Stage 3**: Configure the GitHub Actions workflow to keep `docs/PHS_SPEC.md` synchronized on every push. Not built as written: a test keeps `PHYSURE_LANGUAGE_GUIDE.md` equal to `phs doc` instead.
 - [x] **Stage 4**: Implement the `phs mcp` subcommand in Rust for native Model Context Protocol support. Done, with `phs eval` and `phs unit` (see the [Roadmap](ROADMAP.md)).

@@ -6,8 +6,9 @@ description: Add a unit, constant, prefix, or dimension to physure's .conf catal
 # Adding a unit or constant
 
 All catalog entries live in `physure-core/src/units/physure.conf`
-(sections `[Dimensions]`, `[Prefixes]`, `[Units]`, `[Constants]`,
-`[AtomicWeights:<edition>]`, `[AtomicWeights]`, `[Chemistry]`) — this is
+(sections `[Settings]`, `[Dimensions]`, `[Prefixes]`, `[Units]`, `[Constants]`,
+`[Thermochemistry:<edition>]`, `[Thermochemistry]`, `[AtomicWeights:<edition>]`,
+`[AtomicWeights]`, `[Chemistry]`, `[Categories]`, `[Compatibility]`) — this is
 the **only** file to hand-edit. There is no separate `systems/` directory on
 the Rust side; SI vs. imperial base-unit selection is hardcoded in
 `physure-core/src/units/registry.rs` (`build_default_si` /
@@ -24,7 +25,7 @@ meter    = 1.0, L, [m, meter, metro, metros]
 # Some units have extra fields (offset, noprefix, etc.) — match the nearest existing example.
 
 # [Constants] — name = value unit_expression
-avogadro_constant = 6.022141e+23 mol^-1
+avogadro_constant = 6.02214076e+23 mol^-1
 
 # [AtomicWeights:<edition>] and [AtomicWeights] — symbol = weight, half-width [, standard]
 # or  symbol = [a, b]  (g/mol). The second column is CIAAW's "±" (an interval half-width),
@@ -54,13 +55,15 @@ D = 2.01410177812, 0.00000000012, standard
 ## Mandatory steps, in order
 
 1. **Collision check FIRST.** Every symbol and alias shares one namespace,
-   prefixes generate more (e.g. `p` + `H` = pico-Henry vs `pH`). The
-   registry only *logs a warning* on redefinition and the later
-   definition silently wins — this caused the `gal` gallon/galileo bug
-   (PR #17). Check every new symbol/alias:
+   prefixes generate more (e.g. `p` + `H` = pico-Henry vs `pH`). A
+   redefinition gives **no warning at all**: the later definition silently
+   replaces the earlier one in the core's registry (only a redefined
+   dimension logs a warning, in Python) — this caused the `gal`
+   gallon/galileo bug (PR #17). Check every new symbol/alias:
 
    ```bash
-   grep -rn "SYMBOL" physure-core/src/units/*.conf 2>/dev/null
+   grep -rn "SYMBOL" physure-core/src/units/physure.conf physure-python/physure/infrastructure/config/systems/*.conf
+   phs unit SYMBOL      # with a phs built BEFORE your edit: {"error":"unknown unit 'SYMBOL'"} means it is free
    ```
 
    Also consider prefix + existing-symbol clashes for short symbols.
@@ -72,8 +75,7 @@ D = 2.01410177812, 0.00000000012, standard
    and is also what the Python `UnitSystem` is built from):
    `cd physure-python && uv run maturin develop --release && cd ..`
 
-4. **Verify no redefinition warnings at bootstrap** and that the unit
-   resolves:
+4. **Verify that the unit resolves** to what you meant:
 
    ```bash
    cd physure-python && uv run python -c "
@@ -82,14 +84,15 @@ D = 2.01410177812, 0.00000000012, standard
    print(Q_(1, 'NEWSYMBOL'))"
    ```
 
-   Any `is being redefined` warning means step 1 was missed — fix before
-   continuing.
+   No warning will tell you that a name already meant something else (step 1
+   is the only guard): check that `phs unit NEWSYMBOL` now prints the
+   dimension you meant, and that the neighbouring units still print what
+   they printed before your edit.
 
 5. **Regenerate the units reference** (docs/UNITS.md is generated, never
-   hand-edit) — confirm the actual generator script still exists at
-   `physure-python/scripts/generate_units_readme.py` (path may have moved
-   along with the crate split) before running it. The script resolves its
-   input `.conf` path relative to its own CWD, so it must be run from
+   hand-edit) with `physure-python/scripts/generate_units_readme.py`. It
+   reads `../physure-core/src/units/physure.conf`, a path relative to the
+   current directory, so it must be run from
    `physure-python/`, not the repo root:
 
    ```bash
