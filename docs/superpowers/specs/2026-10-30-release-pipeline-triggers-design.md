@@ -1,7 +1,8 @@
 # A release without undocumented manual steps (F4) — design
 
+> **Status (2026-12-09):** Shipped in 0.4.0 and exercised by the 0.4.0 and 0.5.0 releases (evidence: commit 49869b18, the release skill that records both dispatch runs; `physure-java/pom.xml` sets `autoPublish`). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** approved by the maintainer on 2026-10-30 (the four decisions below), implemented on `chore/release-pipeline`, **not yet exercised by a real release**
 **Base:** local `main` @ `da2f991`
 **Follows:** `2026-10-30-post-a1-inventory.md` (finding F4); replaces the draft `2026-10-30-draft-release-pipeline-triggers.md`.
 

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.0 (evidence: commit 89e76187; `_check_and_handle_rust_transcendental` in `physure-python/physure/domain/measurement/_arithmetic_mixin.py`). The `physure-python/docs/superpowers` paths in the plan are the old location of this folder. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Delegate the six transcendental functions (`sin`/`cos`/`tan`/`exp`/`log`/`tanh`) to Rust for scalar `Quantity` objects already wrapped in `physure._core.Quantity` under `gaussian`/`monte_carlo`/`unscented` propagation modes, fixing a dormant `tan`/`tanh` formula bug in Rust along the way, and hardening `TensorBackend::mean()`/`std_dev()` to fail loudly instead of returning `NaN`/`0.0`.
 
 **Architecture:** Two Rust-side fixes (a correctness fix to the enum-level `propagate_function`, and a consistency fix to the three backends' own trait impls) land first, each with red/green Rust unit tests. Then six new `PyQuantity` pymethods expose them to Python. Then `_apply_transcendental` in Python gets a Rust-delegation early-exit mirroring the existing arithmetic delegation pattern. `TensorBackend` hardening is independent and can land anywhere after Task 1, but is sequenced last among the Rust work since it touches unrelated code paths.

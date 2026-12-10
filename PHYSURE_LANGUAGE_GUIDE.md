@@ -116,9 +116,21 @@ P(x, y) = 100.0 kPa * sin(x / 1.0 m) * cos(y / 1.0 m)
 pressure = 75.0 kPa
 doubled = x * 2.0 where x = 10.0 m
 status = if pressure > 50.0 kPa then "High Pressure" else "Normal Pressure"
+doubles = for x in 1 .. 4 { x * 2 }         # [2.0, 4.0, 6.0]: the end of a range is exclusive
+counter = 0
+while counter < 3 {
+  counter = counter + 1
+}
+fn clip(x: m) =
+  if x > 5 m then return 5 m   # a function body may be an indented block
+  return x
 ```
 
 A `while` loop stops with the error "while loop did not converge after N iterations" after `[Settings] max_while_iterations` iterations (default 10000, at least 1), as `max_loop_iterations` (default 1000000) bounds the range or vector a `for` loop may build (section 1.6).
+
+A decorator goes on the line before a function definition: `@requires(cond, "message")`, `@ensures(cond, "message")`, `@range(var, lo, hi)` (the same as a `@requires` for each bound), `@stable`, `@experimental` and `@implicit_units`; `@precision(n)` goes on a variable assignment instead.
+
+A format spec follows an expression after a colon (`x: .3f`): `.Nf` and `.Ne` (N decimals, fixed or scientific), `base`, `frac` (`0.75: frac` is `3/4`) and `ifrac` (`3.25: ifrac` is `3 1/4`). Any other word after the colon is a parse error (`expected format_spec`).
 
 ### 1.4 Imports & Domain Modules
 ```phs
@@ -151,6 +163,13 @@ The `[Settings]` of the frozen file in force (`phs conf`), or else of the `physu
 
 | Key | Default | What it governs |
 | :--- | :--- | :--- |
+| `propagation_mode` | `correlated` | how uncertainties combine: `correlated`, `uncorrelated`, `monte_carlo` or `unscented` |
+| `angle_mode` | `dimensionless` | how a conversion reads the radian and the steradian: `dimension` makes the angle a dimension like any other |
+| `parallel_threshold` | `10000` | the element count from which a `for` expression is evaluated in parallel |
+| `max_loop_iterations` | `1000000` | the ceiling on the elements one `for` range or one `parallel_map` input vector may materialize |
+| `max_pipeline_steps` | `1000` | the ceiling on the steps one pipeline execution may run |
+| `approx_rel_tol` | `1e-3` | the relative tolerance of `≈` and the default of `approx(a, b, rel)` |
+| `asymmetric_shape` | `dimidiated` | what an asymmetric uncertainty means: `dimidiated` (equal area) or `fechner` (equal height) |
 | `max_while_iterations` | `10000` | the ceiling of one `while` loop (at least 1) |
 | `monte_carlo_samples` | `1000` | the samples a Monte Carlo measurement draws (2 to 10000000) |
 | `monte_carlo_seed` | `0` | the seed of the Monte Carlo draws, or `random` |
@@ -160,7 +179,7 @@ The `[Settings]` of the frozen file in force (`phs conf`), or else of the `physu
 | `display_scientific_from` | `1e16` | from this magnitude a number prints in scientific notation (finite, at least 1) |
 | `uncertainty_digits` | `gum` | the significant figures of a printed uncertainty: `gum` (the GUM rule) or a count from 1 to 17; the value is rounded to the same decimal place |
 
-**Monte Carlo draws are reproducible by default.** Under `propagation_mode = monte_carlo` each unit of evaluation draws one stream from the seed: a program run (`phs file.phs` and its viewers), a REPL session, a request of the editor daemon, one start of `phs serve`, a document of the language server. So the same program gives the same samples on every run, and two measurements of one run are independent. `monte_carlo_seed = random` draws operating-system entropy, different on every run (`phs conf status` warns that such a file is not reproducible). `phs eval --seed N` wins over the setting, and the JSON says which seed was used and where it came from. A `for` loop or `parallel_map` in `monte_carlo` mode runs on one thread, so its values never depend on the number of threads.
+**Monte Carlo draws are reproducible by default.** Under `propagation_mode = monte_carlo` each unit of evaluation draws one stream from the seed: a program run (`phs file.phs` and its viewers), a REPL session, a request of the editor daemon, one start of `phs serve`, a document of the language server. So the same program gives the same samples on every run, and two measurements of one run are independent. `monte_carlo_seed = random` draws operating-system entropy, different on every run (`phs conf status` warns that a frozen file with this setting is not reproducible). `phs eval --seed N` wins over the setting, and the JSON says which seed was used and where it came from. A `for` loop or `parallel_map` in `monte_carlo` mode runs on one thread, so its values never depend on the number of threads.
 
 **Printed text.** `@precision` wins over the display keys, and `x: base` follows the digits and thresholds without GUM rounding. The keys do not govern `format()` with a spec, `frac` and `ifrac`, plot axes or the symbolic printer. With `display_significant_digits = 6` and `uncertainty_digits = 3`, `x = 1/3` prints `0.333333` (by default `0.333333333333333`) and `10.0 +/- 0.15 m` prints `10.000 ± 0.150 m` (by default `10.0 ± 0.2 m`).
 
@@ -236,6 +255,15 @@ export3d(P, x: rango_x, y: rango_y, file: "mesh.ply", format: "ply")
 | `array` | `gradient(y, x)` | Numerical derivative dy/dx | `gradient([1, 4, 9] Pa, [1, 2, 3] m)` |
 | `array` | `trapz(y, x)` | Numerical integration (area) | `trapz([1, 2, 3] N, [0, 1, 2] m)` |
 
+The functions of `calc`, `array` and `plot` need `use name from module` first (`matrix` is another name of `array`); the functions of the core do not. `log(x)` is the base-10 logarithm and `ln(x)` the natural one.
+
+Functions this table does not describe, by name only:
+
+- core: `approx`, `assert`, `ceil`, `coverage_factor`, `dof`, `exact_assert`, `expanded`, `floor`, `format`, `from_samples`, `if_then_else`, `parallel_map`, `sigma`, `ternary`, `uncertainty`
+- `calc`: `curl`, `diff`, `div`, `divergence`, `dsolve`, `expand`, `grad`, `integrate`, `inv_laplace`, `inverse_laplace`, `laplace`, `laplacian`, `lim`, `series`, `simplify`, `sub`, `substitute`, `sym_charpoly`, `sym_det`, `sym_eigenvalues`, `sym_trace`, `sym_transpose`, `taylor`
+- `array`: `cross`, `det`, `dot`, `matmul`, `norm`, `sym_charpoly`, `sym_det`, `sym_eigenvalues`, `sym_trace`, `sym_transpose`, `transpose`, `unit_vector`
+- `plot`: `export3d`, `export_3d`, `plot`, `plot3d`, `plot_field`, `plot_nd`
+
 #### Definite integrals
 
 `integral(expr, var, a, b)` (after `use integral from calc`) is the definite integral of `expr` over `var` from `a` to `b`; `integral(expr, var)` is the symbolic antiderivative.
@@ -270,313 +298,299 @@ The calc builtins (`deriv`, `integral`, `limit`, `solve`, `simplify`, `series`, 
 
 ## 4. Physical Units & Aliases Registry
 
-| Symbol / Alias | Category | Base SI Dimensions |
-| :--- | :--- | :--- |
-| `%` | Derived | `dimensionless` |
-| `BTU` | Derived | `kg * m^2 * s^-2` |
-| `Ba` | Derived | `kg * m^-1 * s^-2` |
-| `Bi` | Derived | `A` |
-| `C` | Derived | `A * s` |
-| `D` | Derived | `A * m * s` |
-| `Eh` | Derived | `kg * m^2 * s^-2` |
-| `F` | Derived | `A^2 * kg^-1 * m^-2 * s^4` |
-| `Fr` | Derived | `A * s` |
-| `G` | Derived | `A^-1 * kg * s^-2` |
-| `Gal` | Derived | `m * s^-2` |
-| `Gb` | Derived | `A` |
-| `H` | Derived | `A^-2 * kg * m^2 * s^-2` |
-| `Hz` | Derived | `s^-1` |
-| `J` | Derived | `kg * m^2 * s^-2` |
-| `L` | Derived | `m^3` |
-| `Mx` | Derived | `A^-1 * kg * m^2 * s^-2` |
-| `N` | Derived | `kg * m * s^-2` |
-| `Oe` | Derived | `A * m^-1` |
-| `Ohm` | Derived | `A^-2 * kg * m^2 * s^-3` |
-| `P` | Derived | `kg * m^-1 * s^-1` |
-| `Pa` | Derived | `kg * m^-1 * s^-2` |
-| `S` | Derived | `A^2 * kg^-1 * m^-2 * s^3` |
-| `St` | Derived | `m^2 * s^-1` |
-| `T` | Derived | `A^-1 * kg * s^-2` |
-| `Torr` | Derived | `kg * m^-1 * s^-2` |
-| `Tp` | Derived | `K` |
-| `V` | Derived | `A^-1 * kg * m^2 * s^-3` |
-| `W` | Derived | `kg * m^2 * s^-3` |
-| `Wb` | Derived | `A^-1 * kg * m^2 * s^-2` |
-| `Wh` | Derived | `kg * m^2 * s^-2` |
-| `a0` | Derived | `m` |
-| `acre` | Derived | `m^2` |
-| `acre_us_survey` | Derived | `m^2` |
-| `arcmin` | Derived | `rad` |
-| `arcsec` | Derived | `rad` |
-| `atm` | Derived | `kg * m^-1 * s^-2` |
-| `atomic_charge` | Derived | `A * s` |
-| `bar` | Derived | `kg * m^-1 * s^-2` |
-| `btu_iso` | Derived | `kg * m^2 * s^-2` |
-| `btu_th` | Derived | `kg * m^2 * s^-2` |
-| `cal` | Derived | `kg * m^2 * s^-2` |
-| `cal_it` | Derived | `kg * m^2 * s^-2` |
-| `d` | Derived | `s` |
-| `dB` | Derived | `dimensionless` |
-| `deg` | Derived | `rad` |
-| `degR` | Derived | `K` |
-| `delta_degC` | Derived | `K` |
-| `delta_degF` | Derived | `K` |
-| `dyn` | Derived | `kg * m * s^-2` |
-| `eV` | Derived | `kg * m^2 * s^-2` |
-| `erg` | Derived | `kg * m^2 * s^-2` |
-| `fl_oz` | Derived | `m^3` |
-| `fluid_ounce_imperial` | Derived | `m^3` |
-| `ft` | Derived | `m` |
-| `g` | Derived | `kg` |
-| `gallon_imperial` | Derived | `m^3` |
-| `gallon_us` | Derived | `m^3` |
-| `h` | Derived | `s` |
-| `ha` | Derived | `m^2` |
-| `hp` | Derived | `kg * m^2 * s^-3` |
-| `hp_electric` | Derived | `kg * m^2 * s^-3` |
-| `hp_metric` | Derived | `kg * m^2 * s^-3` |
-| `in` | Derived | `m` |
-| `kat` | Derived | `mol * s^-1` |
-| `kayser` | Derived | `m^-1` |
-| `kp` | Derived | `kg * m * s^-2` |
-| `lb` | Derived | `kg` |
-| `lbf` | Derived | `kg * m * s^-2` |
-| `lm` | Derived | `cd * sr` |
-| `lp` | Derived | `m` |
-| `lx` | Derived | `cd * m^-2 * sr` |
-| `ly` | Derived | `m` |
-| `me` | Derived | `kg` |
-| `mi` | Derived | `m` |
-| `min` | Derived | `s` |
-| `mmHg` | Derived | `kg * m^-1 * s^-2` |
-| `mp` | Derived | `kg` |
-| `nmi` | Derived | `m` |
-| `oz` | Derived | `kg` |
-| `pH` | Derived | `dimensionless` |
-| `pc` | Derived | `m` |
-| `ppm` | Derived | `dimensionless` |
-| `psi` | Derived | `kg * m^-1 * s^-2` |
-| `qp` | Derived | `A * s` |
-| `slug` | Derived | `kg` |
-| `sr` | Derived | `rad` |
-| `statV` | Derived | `A^-1 * kg * m^2 * s^-3` |
-| `t` | Derived | `kg` |
-| `tau0` | Derived | `s` |
-| `tp` | Derived | `s` |
-| `unity` | Derived | `dimensionless` |
-| `yd` | Derived | `m` |
-| `year_gregorian` | Derived | `s` |
-| `yr` | Derived | `s` |
-| `°C` | Derived | `K` |
-| `°F` | Derived | `K` |
-| `Å` | Derived | `m` |
-| `Ωm` | Derived | `A^-2 * kg * m^3 * s^-3` |
-| `1` | Alias -> `unity` | - |
-| `Gauss` | Alias -> `G` | - |
-| `Kayser` | Alias -> `kayser` | - |
-| `Oersted` | Alias -> `Oe` | - |
-| `abampere` | Alias -> `Bi` | - |
-| `acre` | Alias -> `acre` | - |
-| `acre_international` | Alias -> `acre` | - |
-| `acre_us_survey` | Alias -> `acre_us_survey` | - |
-| `acres` | Alias -> `acre` | - |
-| `ampere` | Alias -> `A` | - |
-| `amperio` | Alias -> `A` | - |
-| `amperios` | Alias -> `A` | - |
-| `angstrom` | Alias -> `Å` | - |
-| `arcminute` | Alias -> `arcmin` | - |
-| `arcsecond` | Alias -> `arcsec` | - |
-| `atmosphere` | Alias -> `atm` | - |
-| `atmospheres` | Alias -> `atm` | - |
-| `atomic_charge` | Alias -> `atomic_charge` | - |
-| `atomic_time` | Alias -> `tau0` | - |
-| `bar` | Alias -> `bar` | - |
-| `bars` | Alias -> `bar` | - |
-| `barye` | Alias -> `Ba` | - |
-| `biot` | Alias -> `Bi` | - |
-| `bohr` | Alias -> `a0` | - |
-| `bohr_radius` | Alias -> `a0` | - |
-| `btu` | Alias -> `BTU` | - |
-| `btu_iso` | Alias -> `btu_iso` | - |
-| `btu_it` | Alias -> `BTU` | - |
-| `btu_th` | Alias -> `btu_th` | - |
-| `cal_th` | Alias -> `cal` | - |
-| `calorie` | Alias -> `cal` | - |
-| `calorie_it` | Alias -> `cal_it` | - |
-| `calorie_th` | Alias -> `cal` | - |
-| `calories` | Alias -> `cal` | - |
-| `candela` | Alias -> `cd` | - |
-| `candelas` | Alias -> `cd` | - |
-| `celsius` | Alias -> `°C` | - |
-| `centigrade` | Alias -> `°C` | - |
-| `coulomb` | Alias -> `C` | - |
-| `coulombs` | Alias -> `C` | - |
-| `day` | Alias -> `d` | - |
-| `days` | Alias -> `d` | - |
-| `debye` | Alias -> `D` | - |
-| `decibel` | Alias -> `dB` | - |
-| `degC` | Alias -> `°C` | - |
-| `degC_delta` | Alias -> `delta_degC` | - |
-| `degF` | Alias -> `°F` | - |
-| `degF_delta` | Alias -> `delta_degF` | - |
-| `degree` | Alias -> `deg` | - |
-| `degrees` | Alias -> `deg` | - |
-| `delta_celsius` | Alias -> `delta_degC` | - |
-| `delta_fahrenheit` | Alias -> `delta_degF` | - |
-| `dyne` | Alias -> `dyn` | - |
-| `electron_mass` | Alias -> `me` | - |
-| `electron_volt` | Alias -> `eV` | - |
-| `erg` | Alias -> `erg` | - |
-| `fahrenheit` | Alias -> `°F` | - |
-| `farad` | Alias -> `F` | - |
-| `farads` | Alias -> `F` | - |
-| `feet` | Alias -> `ft` | - |
-| `fl_oz_imp` | Alias -> `fluid_ounce_imperial` | - |
-| `fl_oz_uk` | Alias -> `fluid_ounce_imperial` | - |
-| `fl_oz_us` | Alias -> `fl_oz` | - |
-| `fluid_ounce` | Alias -> `fl_oz` | - |
-| `fluid_ounce_imperial` | Alias -> `fluid_ounce_imperial` | - |
-| `foot` | Alias -> `ft` | - |
-| `franklin` | Alias -> `Fr` | - |
-| `gal` | Alias -> `gallon_us` | - |
-| `gal_imp` | Alias -> `gallon_imperial` | - |
-| `gal_uk` | Alias -> `gallon_imperial` | - |
-| `gal_us` | Alias -> `gallon_us` | - |
-| `galileo` | Alias -> `Gal` | - |
-| `gallon` | Alias -> `gallon_us` | - |
-| `gallon_imperial` | Alias -> `gallon_imperial` | - |
-| `gallon_us` | Alias -> `gallon_us` | - |
-| `gallons` | Alias -> `gallon_us` | - |
-| `gauss` | Alias -> `G` | - |
-| `gilbert` | Alias -> `Gb` | - |
-| `gram` | Alias -> `g` | - |
-| `grams` | Alias -> `g` | - |
-| `hartree` | Alias -> `Eh` | - |
-| `hectare` | Alias -> `ha` | - |
-| `hectares` | Alias -> `ha` | - |
-| `henries` | Alias -> `H` | - |
-| `henry` | Alias -> `H` | - |
-| `hertz` | Alias -> `Hz` | - |
-| `horsepower` | Alias -> `hp` | - |
-| `horsepower_electric` | Alias -> `hp_electric` | - |
-| `horsepower_mechanical` | Alias -> `hp` | - |
-| `horsepower_metric` | Alias -> `hp_metric` | - |
-| `hour` | Alias -> `h` | - |
-| `hours` | Alias -> `h` | - |
-| `hp_mechanical` | Alias -> `hp` | - |
-| `hr` | Alias -> `h` | - |
-| `inch` | Alias -> `in` | - |
-| `joule` | Alias -> `J` | - |
-| `joules` | Alias -> `J` | - |
-| `julio` | Alias -> `J` | - |
-| `julios` | Alias -> `J` | - |
-| `katal` | Alias -> `kat` | - |
-| `kayser` | Alias -> `kayser` | - |
-| `kelvin` | Alias -> `K` | - |
-| `kelvins` | Alias -> `K` | - |
-| `kgs` | Alias -> `kg` | - |
-| `kilogram` | Alias -> `kg` | - |
-| `kilogramo` | Alias -> `kg` | - |
-| `kilopond` | Alias -> `kp` | - |
-| `l` | Alias -> `L` | - |
-| `lbs` | Alias -> `lb` | - |
-| `light_year` | Alias -> `ly` | - |
-| `liter` | Alias -> `L` | - |
-| `liters` | Alias -> `L` | - |
-| `lumen` | Alias -> `lm` | - |
-| `lumens` | Alias -> `lm` | - |
-| `lux` | Alias -> `lx` | - |
-| `maxwell` | Alias -> `Mx` | - |
-| `meter` | Alias -> `m` | - |
-| `metric_ton` | Alias -> `t` | - |
-| `metro` | Alias -> `m` | - |
-| `metros` | Alias -> `m` | - |
-| `mho` | Alias -> `S` | - |
-| `mile` | Alias -> `mi` | - |
-| `miles` | Alias -> `mi` | - |
-| `minute` | Alias -> `min` | - |
-| `minutes` | Alias -> `min` | - |
-| `mmHg` | Alias -> `mmHg` | - |
-| `mole` | Alias -> `mol` | - |
-| `moles` | Alias -> `mol` | - |
-| `nautical_mile` | Alias -> `nmi` | - |
-| `newton` | Alias -> `N` | - |
-| `newtons` | Alias -> `N` | - |
-| `oersted` | Alias -> `Oe` | - |
-| `ohm` | Alias -> `Ohm` | - |
-| `ohm_meter` | Alias -> `Ωm` | - |
-| `ohmio` | Alias -> `Ohm` | - |
-| `ohmios` | Alias -> `Ohm` | - |
-| `ohms` | Alias -> `Ohm` | - |
-| `ounce` | Alias -> `oz` | - |
-| `ounces` | Alias -> `oz` | - |
-| `pH` | Alias -> `pH` | - |
-| `parsec` | Alias -> `pc` | - |
-| `pascal` | Alias -> `Pa` | - |
-| `pascalio` | Alias -> `Pa` | - |
-| `pascalios` | Alias -> `Pa` | - |
-| `pascals` | Alias -> `Pa` | - |
-| `pct` | Alias -> `%` | - |
-| `percent` | Alias -> `%` | - |
-| `planck_charge` | Alias -> `qp` | - |
-| `planck_length` | Alias -> `lp` | - |
-| `planck_mass` | Alias -> `mp` | - |
-| `planck_temperature` | Alias -> `Tp` | - |
-| `planck_time` | Alias -> `tp` | - |
-| `poise` | Alias -> `P` | - |
-| `porcentaje` | Alias -> `%` | - |
-| `pound` | Alias -> `lb` | - |
-| `pound_force` | Alias -> `lbf` | - |
-| `pounds` | Alias -> `lb` | - |
-| `ppm` | Alias -> `ppm` | - |
-| `psi` | Alias -> `psi` | - |
-| `radian` | Alias -> `rad` | - |
-| `radians` | Alias -> `rad` | - |
-| `rankine` | Alias -> `degR` | - |
-| `sec` | Alias -> `s` | - |
-| `second` | Alias -> `s` | - |
-| `segundo` | Alias -> `s` | - |
-| `segundos` | Alias -> `s` | - |
-| `siemens` | Alias -> `S` | - |
-| `slug` | Alias -> `slug` | - |
-| `statC` | Alias -> `Fr` | - |
-| `statcoulomb` | Alias -> `Fr` | - |
-| `statvolt` | Alias -> `statV` | - |
-| `steradian` | Alias -> `sr` | - |
-| `steradians` | Alias -> `sr` | - |
-| `stokes` | Alias -> `St` | - |
-| `tesla` | Alias -> `T` | - |
-| `teslas` | Alias -> `T` | - |
-| `tonne` | Alias -> `t` | - |
-| `torr` | Alias -> `Torr` | - |
-| `unity` | Alias -> `unity` | - |
-| `vatio` | Alias -> `W` | - |
-| `vatios` | Alias -> `W` | - |
-| `volt` | Alias -> `V` | - |
-| `voltio` | Alias -> `V` | - |
-| `voltios` | Alias -> `V` | - |
-| `volts` | Alias -> `V` | - |
-| `watt` | Alias -> `W` | - |
-| `watt_hour` | Alias -> `Wh` | - |
-| `watts` | Alias -> `W` | - |
-| `weber` | Alias -> `Wb` | - |
-| `webers` | Alias -> `Wb` | - |
-| `yard` | Alias -> `yd` | - |
-| `year` | Alias -> `yr` | - |
-| `year_gregorian` | Alias -> `year_gregorian` | - |
-| `year_julian` | Alias -> `yr` | - |
-| `years` | Alias -> `yr` | - |
-| `yr_gregorian` | Alias -> `year_gregorian` | - |
-| `yr_julian` | Alias -> `yr` | - |
-| `°` | Alias -> `deg` | - |
-| `°R` | Alias -> `degR` | - |
-| `Ω` | Alias -> `Ohm` | - |
+The base units are `A`, `K`, `cd`, `kg`, `m`, `mol`, `rad`, `s`, `sr`. A unit symbol takes an SI prefix or its spelled-out form (`kPa`, `mm`, `µs`, `kilometer`) unless the catalog marks it `noprefix`. The table lists the derived units and the aliases of the catalog; its dimension column prints the base units of a unit, so it does not tell a level (`dB`, `pH`) from a plain ratio or a temperature point (`degC`) from `K`: `phs unit <symbol>` gives the dimension, the kind and whether the unit is linear.
+
+| Symbol / Alias | Base SI Dimensions |
+| :--- | :--- |
+| `%` | `dimensionless` |
+| `BTU` | `kg * m^2 * s^-2` |
+| `Ba` | `kg * m^-1 * s^-2` |
+| `Bi` | `A` |
+| `C` | `A * s` |
+| `D` | `A * m * s` |
+| `Eh` | `kg * m^2 * s^-2` |
+| `F` | `A^2 * kg^-1 * m^-2 * s^4` |
+| `Fr` | `A * s` |
+| `G` | `A^-1 * kg * s^-2` |
+| `Gal` | `m * s^-2` |
+| `Gb` | `A` |
+| `H` | `A^-2 * kg * m^2 * s^-2` |
+| `Hz` | `s^-1` |
+| `J` | `kg * m^2 * s^-2` |
+| `L` | `m^3` |
+| `Mx` | `A^-1 * kg * m^2 * s^-2` |
+| `N` | `kg * m * s^-2` |
+| `Oe` | `A * m^-1` |
+| `Ohm` | `A^-2 * kg * m^2 * s^-3` |
+| `P` | `kg * m^-1 * s^-1` |
+| `Pa` | `kg * m^-1 * s^-2` |
+| `S` | `A^2 * kg^-1 * m^-2 * s^3` |
+| `St` | `m^2 * s^-1` |
+| `T` | `A^-1 * kg * s^-2` |
+| `Torr` | `kg * m^-1 * s^-2` |
+| `Tp` | `K` |
+| `V` | `A^-1 * kg * m^2 * s^-3` |
+| `W` | `kg * m^2 * s^-3` |
+| `Wb` | `A^-1 * kg * m^2 * s^-2` |
+| `Wh` | `kg * m^2 * s^-2` |
+| `a0` | `m` |
+| `acre` | `m^2` |
+| `acre_us_survey` | `m^2` |
+| `arcmin` | `rad` |
+| `arcsec` | `rad` |
+| `atm` | `kg * m^-1 * s^-2` |
+| `atomic_charge` | `A * s` |
+| `bar` | `kg * m^-1 * s^-2` |
+| `btu_iso` | `kg * m^2 * s^-2` |
+| `btu_th` | `kg * m^2 * s^-2` |
+| `cal` | `kg * m^2 * s^-2` |
+| `cal_it` | `kg * m^2 * s^-2` |
+| `d` | `s` |
+| `dB` | `dimensionless` |
+| `deg` | `rad` |
+| `degR` | `K` |
+| `delta_degC` | `K` |
+| `delta_degF` | `K` |
+| `dyn` | `kg * m * s^-2` |
+| `eV` | `kg * m^2 * s^-2` |
+| `erg` | `kg * m^2 * s^-2` |
+| `fl_oz` | `m^3` |
+| `fluid_ounce_imperial` | `m^3` |
+| `ft` | `m` |
+| `g` | `kg` |
+| `gallon_imperial` | `m^3` |
+| `gallon_us` | `m^3` |
+| `h` | `s` |
+| `ha` | `m^2` |
+| `hp` | `kg * m^2 * s^-3` |
+| `hp_electric` | `kg * m^2 * s^-3` |
+| `hp_metric` | `kg * m^2 * s^-3` |
+| `in` | `m` |
+| `kat` | `mol * s^-1` |
+| `kayser` | `m^-1` |
+| `kp` | `kg * m * s^-2` |
+| `lb` | `kg` |
+| `lbf` | `kg * m * s^-2` |
+| `lm` | `cd * sr` |
+| `lp` | `m` |
+| `lx` | `cd * m^-2 * sr` |
+| `ly` | `m` |
+| `me` | `kg` |
+| `mi` | `m` |
+| `min` | `s` |
+| `mmHg` | `kg * m^-1 * s^-2` |
+| `mp` | `kg` |
+| `nmi` | `m` |
+| `oz` | `kg` |
+| `pH` | `dimensionless` |
+| `pc` | `m` |
+| `ppm` | `dimensionless` |
+| `psi` | `kg * m^-1 * s^-2` |
+| `qp` | `A * s` |
+| `slug` | `kg` |
+| `sr` | `rad` |
+| `statV` | `A^-1 * kg * m^2 * s^-3` |
+| `t` | `kg` |
+| `tau0` | `s` |
+| `tp` | `s` |
+| `unity` | `dimensionless` |
+| `yd` | `m` |
+| `year_gregorian` | `s` |
+| `yr` | `s` |
+| `°C` | `K` |
+| `°F` | `K` |
+| `Å` | `m` |
+| `Ωm` | `A^-2 * kg * m^3 * s^-3` |
+| `1` | alias of `unity` |
+| `Gauss` | alias of `G` |
+| `Kayser` | alias of `kayser` |
+| `Oersted` | alias of `Oe` |
+| `abampere` | alias of `Bi` |
+| `acre_international` | alias of `acre` |
+| `acres` | alias of `acre` |
+| `ampere` | alias of `A` |
+| `amperio` | alias of `A` |
+| `amperios` | alias of `A` |
+| `angstrom` | alias of `Å` |
+| `arcminute` | alias of `arcmin` |
+| `arcsecond` | alias of `arcsec` |
+| `atmosphere` | alias of `atm` |
+| `atmospheres` | alias of `atm` |
+| `atomic_time` | alias of `tau0` |
+| `bars` | alias of `bar` |
+| `barye` | alias of `Ba` |
+| `biot` | alias of `Bi` |
+| `bohr` | alias of `a0` |
+| `bohr_radius` | alias of `a0` |
+| `btu` | alias of `BTU` |
+| `btu_it` | alias of `BTU` |
+| `cal_th` | alias of `cal` |
+| `calorie` | alias of `cal` |
+| `calorie_it` | alias of `cal_it` |
+| `calorie_th` | alias of `cal` |
+| `calories` | alias of `cal` |
+| `candela` | alias of `cd` |
+| `candelas` | alias of `cd` |
+| `celsius` | alias of `°C` |
+| `centigrade` | alias of `°C` |
+| `coulomb` | alias of `C` |
+| `coulombs` | alias of `C` |
+| `day` | alias of `d` |
+| `days` | alias of `d` |
+| `debye` | alias of `D` |
+| `decibel` | alias of `dB` |
+| `degC` | alias of `°C` |
+| `degC_delta` | alias of `delta_degC` |
+| `degF` | alias of `°F` |
+| `degF_delta` | alias of `delta_degF` |
+| `degree` | alias of `deg` |
+| `degrees` | alias of `deg` |
+| `delta_celsius` | alias of `delta_degC` |
+| `delta_fahrenheit` | alias of `delta_degF` |
+| `dyne` | alias of `dyn` |
+| `electron_mass` | alias of `me` |
+| `electron_volt` | alias of `eV` |
+| `fahrenheit` | alias of `°F` |
+| `farad` | alias of `F` |
+| `farads` | alias of `F` |
+| `feet` | alias of `ft` |
+| `fl_oz_imp` | alias of `fluid_ounce_imperial` |
+| `fl_oz_uk` | alias of `fluid_ounce_imperial` |
+| `fl_oz_us` | alias of `fl_oz` |
+| `fluid_ounce` | alias of `fl_oz` |
+| `foot` | alias of `ft` |
+| `franklin` | alias of `Fr` |
+| `gal` | alias of `gallon_us` |
+| `gal_imp` | alias of `gallon_imperial` |
+| `gal_uk` | alias of `gallon_imperial` |
+| `gal_us` | alias of `gallon_us` |
+| `galileo` | alias of `Gal` |
+| `gallon` | alias of `gallon_us` |
+| `gallons` | alias of `gallon_us` |
+| `gauss` | alias of `G` |
+| `gilbert` | alias of `Gb` |
+| `gram` | alias of `g` |
+| `grams` | alias of `g` |
+| `hartree` | alias of `Eh` |
+| `hectare` | alias of `ha` |
+| `hectares` | alias of `ha` |
+| `henries` | alias of `H` |
+| `henry` | alias of `H` |
+| `hertz` | alias of `Hz` |
+| `horsepower` | alias of `hp` |
+| `horsepower_electric` | alias of `hp_electric` |
+| `horsepower_mechanical` | alias of `hp` |
+| `horsepower_metric` | alias of `hp_metric` |
+| `hour` | alias of `h` |
+| `hours` | alias of `h` |
+| `hp_mechanical` | alias of `hp` |
+| `hr` | alias of `h` |
+| `inch` | alias of `in` |
+| `joule` | alias of `J` |
+| `joules` | alias of `J` |
+| `julio` | alias of `J` |
+| `julios` | alias of `J` |
+| `katal` | alias of `kat` |
+| `kelvin` | alias of `K` |
+| `kelvins` | alias of `K` |
+| `kgs` | alias of `kg` |
+| `kilogram` | alias of `kg` |
+| `kilogramo` | alias of `kg` |
+| `kilopond` | alias of `kp` |
+| `l` | alias of `L` |
+| `lbs` | alias of `lb` |
+| `light_year` | alias of `ly` |
+| `liter` | alias of `L` |
+| `liters` | alias of `L` |
+| `lumen` | alias of `lm` |
+| `lumens` | alias of `lm` |
+| `lux` | alias of `lx` |
+| `maxwell` | alias of `Mx` |
+| `meter` | alias of `m` |
+| `metric_ton` | alias of `t` |
+| `metro` | alias of `m` |
+| `metros` | alias of `m` |
+| `mho` | alias of `S` |
+| `mile` | alias of `mi` |
+| `miles` | alias of `mi` |
+| `minute` | alias of `min` |
+| `minutes` | alias of `min` |
+| `mole` | alias of `mol` |
+| `moles` | alias of `mol` |
+| `nautical_mile` | alias of `nmi` |
+| `newton` | alias of `N` |
+| `newtons` | alias of `N` |
+| `oersted` | alias of `Oe` |
+| `ohm` | alias of `Ohm` |
+| `ohm_meter` | alias of `Ωm` |
+| `ohmio` | alias of `Ohm` |
+| `ohmios` | alias of `Ohm` |
+| `ohms` | alias of `Ohm` |
+| `ounce` | alias of `oz` |
+| `ounces` | alias of `oz` |
+| `parsec` | alias of `pc` |
+| `pascal` | alias of `Pa` |
+| `pascalio` | alias of `Pa` |
+| `pascalios` | alias of `Pa` |
+| `pascals` | alias of `Pa` |
+| `pct` | alias of `%` |
+| `percent` | alias of `%` |
+| `planck_charge` | alias of `qp` |
+| `planck_length` | alias of `lp` |
+| `planck_mass` | alias of `mp` |
+| `planck_temperature` | alias of `Tp` |
+| `planck_time` | alias of `tp` |
+| `poise` | alias of `P` |
+| `porcentaje` | alias of `%` |
+| `pound` | alias of `lb` |
+| `pound_force` | alias of `lbf` |
+| `pounds` | alias of `lb` |
+| `radian` | alias of `rad` |
+| `radians` | alias of `rad` |
+| `rankine` | alias of `degR` |
+| `sec` | alias of `s` |
+| `second` | alias of `s` |
+| `segundo` | alias of `s` |
+| `segundos` | alias of `s` |
+| `siemens` | alias of `S` |
+| `statC` | alias of `Fr` |
+| `statcoulomb` | alias of `Fr` |
+| `statvolt` | alias of `statV` |
+| `steradian` | alias of `sr` |
+| `steradians` | alias of `sr` |
+| `stokes` | alias of `St` |
+| `tesla` | alias of `T` |
+| `teslas` | alias of `T` |
+| `tonne` | alias of `t` |
+| `torr` | alias of `Torr` |
+| `vatio` | alias of `W` |
+| `vatios` | alias of `W` |
+| `volt` | alias of `V` |
+| `voltio` | alias of `V` |
+| `voltios` | alias of `V` |
+| `volts` | alias of `V` |
+| `watt` | alias of `W` |
+| `watt_hour` | alias of `Wh` |
+| `watts` | alias of `W` |
+| `weber` | alias of `Wb` |
+| `webers` | alias of `Wb` |
+| `yard` | alias of `yd` |
+| `year` | alias of `yr` |
+| `year_julian` | alias of `yr` |
+| `years` | alias of `yr` |
+| `yr_gregorian` | alias of `year_gregorian` |
+| `yr_julian` | alias of `yr` |
+| `°` | alias of `deg` |
+| `°R` | alias of `degR` |
+| `Ω` | alias of `Ohm` |
 
 ---
 
 ## 5. Greek Letters & Mathematical Symbols
 
-| Symbol | LaTeX / Name Aliases | Description |
+Greek letters are ordinary characters of a name. The second column is what the editor offers when you type the name or the LaTeX form (the completions of `physure-lsp`); those spellings are not names of the language (`delta` and `Δ` are two variables, `\delta` is a parse error). The language itself reads `π` (`pi`), `Ω` (ohm), `σ` and `±` (in `+/- 2 σ`), `ν` (after an uncertainty, the degrees of freedom) and `∞` (infinity).
+
+| Symbol | Editor completion | Description |
 | :--- | :--- | :--- |
 | `Δ` | `delta`, `Delta`, `\delta` | Difference / Variation / Change |
 | `σ` | `sigma`, `\sigma` | Standard deviation / Uncertainty / Stress |
@@ -594,7 +608,7 @@ The calc builtins (`deriv`, `integral`, `limit`, `solve`, `simplify`, `series`, 
 | `τ` | `tau`, `\tau` | Torque / Time constant |
 | `ϕ` | `phi`, `\phi` | Magnetic flux / Phase |
 | `ψ` | `psi`, `\psi` | Wavefunction |
-| `ω` | `omega`, `\omega` | Lowercase Angular frequency |
+| `ω` | `\omega` | Lowercase Angular frequency |
 | `∞` | `infinity`, `\infty` | Infinity symbol |
 | `±` | `+/-`, `\pm` | Plus-minus uncertainty |
 
@@ -605,7 +619,7 @@ The calc builtins (`deriv`, `integral`, `limit`, `solve`, `simplify`, `series`, 
 Physure scripts (`.phs`) can be transpiled natively into high-performance target code:
 
 ```bash
-# Transpile to Python with NumPy & SciPy
+# Transpile to Python (the generated code uses the physure package)
 phs transpile script.phs --target python --output script.py
 
 # Transpile to Rust

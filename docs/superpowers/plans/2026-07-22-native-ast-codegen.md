@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Never built as written: it targets `physure-core/src/codegen/` and `physure::codegen::transpile`, but no commit in the repository ever contained that directory (`git log --all -- physure-core/src/codegen` is empty). The transpilers were built in `physure-script/src/codegen/` (PR #40, commit ffe6e55a, in 0.2.3), see 2026-07-22-phs-compiler-redesign-plan.md. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Implement native AST code generation (Rust, Python, Java) inside `physure-core/src/codegen/` operating on formal PHS `Statement` and `Expr` AST nodes.
 
 **Architecture:** A `CodeGenerator` trait in `physure-core/src/codegen/mod.rs` with dedicated modules for Rust, Python, and Java. Public entry point `physure::codegen::transpile(target, phs_code)` parses PHS and delegates AST traversal.

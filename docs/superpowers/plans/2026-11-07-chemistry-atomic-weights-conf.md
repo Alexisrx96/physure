@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commits b851308f, bebc5544 and 8be49aff; `docs/atomic_weights.md`). The file itself says its final decisions replace the first ones. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** The chemistry module takes its atomic weights from named, frozen editions in `physure.conf` (`[AtomicWeights:standard-2024]`, the CIAAW Standard Atomic Weights 2024 with the intervals kept as intervals, the default; `[AtomicWeights:abridged-2024]`, the CIAAW abridged table, an option) instead of a table in Rust, so a user's conf or a unit system can select a table, override or add an element in `[AtomicWeights]`, or carry a complete table of its own, and the default is the current IUPAC standard.
 
 **Architecture:** `UnitRegistry` gets the user's `atomic_weights` map, the `atomic_weight_tables` by edition and the `[Chemistry]` selection, filled by the conf parser (strict and all-or-nothing as the definitions of a unit system, lenient with every problem reported on stderr for the working-directory conf; later definition wins; the shipped editions are defined by the embedded catalog alone). `chemistry::elements::atomic_weight` reads it from the catalog in scope (`with_current_catalog`, falling back to `with_conf_registry`), the same way `gas_constant` already does. The 118-row Rust table is deleted.

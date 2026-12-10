@@ -1,6 +1,7 @@
 # Claude tooling refresh — Phase 1: fix stale AI tooling
 
-**Status:** approved, ready for implementation plan
+> **Status (2026-12-09):** Partly shipped: phase 1 in 0.2.4 (PR #54, merge f6f81b4b); phase 2 has no spec or plan in this folder. Historical record: the code and CHANGELOG are the source of truth.
+
 **Scope:** Phase 1 of 2. Phase 2 (expand skill/agent/MCP coverage for the new crates) is a separate future spec.
 
 ## Problem

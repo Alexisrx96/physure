@@ -1,5 +1,7 @@
 # Complete Rust delegation for transcendental functions (opt-in scalar path)
 
+> **Status (2026-12-09):** Shipped (the opt-in scalar path delegates to the core: `_check_and_handle_rust_transcendental` in `physure-python/physure/domain/measurement/_arithmetic_mixin.py`). The `physure-python/docs/superpowers/...` links in the body are old paths: the folder moved to `docs/superpowers` in commit 823e1c65. Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 `physure` has two parallel uncertainty-propagation systems. The default `correlated`/

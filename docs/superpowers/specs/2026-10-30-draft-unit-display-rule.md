@@ -1,6 +1,7 @@
 # Draft: one rule for how a unit is shown (F5)
 
-**Status:** DRAFT, not approved. Source: finding F5 of `2026-10-30-post-a1-inventory.md`. The A1 cleanup deferred this on purpose ("what a unit shows as is a design of its own").
+> **Status (2026-12-09):** Superseded by `2026-10-30-unit-display-rule-design.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## Problem
 

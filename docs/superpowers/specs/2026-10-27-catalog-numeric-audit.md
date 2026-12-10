@@ -1,5 +1,7 @@
 # Numeric audit of `physure.conf`
 
+> **Status (2026-12-09):** Fixed: all findings resolved on 2026-10-27 (commits 92604c7a, 75e07fc8, bfd0ea83; 0.3.0). The numbers below are the state before the fix; rerun the scripts in `catalog-audit/` for the current state. Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-27. **File audited:** `physure-core/src/units/physure.conf` (the only catalog: Python, PHS and the Rust API all read it). **Scripts:** `catalog-audit/audit_units_and_constants.py` and `catalog-audit/audit_identities.py` in this folder; both re-run the numbers below.
 
 ## Why this audit exists

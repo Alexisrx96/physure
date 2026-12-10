@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commits 5849272c and 939c7347). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** an agent can run `phs eval program.phs` (or `-` for stdin) and get one JSON document: the value, unit, uncertainty and dimension of every result, plus the checker's findings, the syntax errors and the runtime errors, with the sandbox of N5a around it.
 
 **Architecture:** `physure_script::report` owns the data shapes (`Report`, `Value`, `Finding`, `UnitDescription`) and `evaluate(source, limits, seed)`, which parses, runs the static checker, evaluates statement by statement on a sandbox thread under `with_seed`, and renders results with `Quantity::display_parts()` and `UnitRegistry::facts`. `physure-cli` adds three thin commands over it and a watchdog that ends the process if the deadline is not honoured.

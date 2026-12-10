@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.0 (evidence: commit 9ce191df; the guard is in `split_embedded_exponent`, `physure-core/src/units/parser.rs`). The SymPy fallback parser the plan compares against was deleted later (A1 step 6a, commit 652ab675, in 0.3.0). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Stop the Rust unit-string parser from silently mis-splitting digit-suffixed alias names (`a0`, `tau0`) into a bogus `base^0` when they appear inside a compound expression.
 
 **Architecture:** One-line guard in `physure-core/src/units/parser.rs::split_embedded_exponent`: only treat a trailing digit run as an embedded exponent if the parsed value is nonzero. An exponent of `^0` is never a legitimate real-world unit annotation, so this closes the bug without any registry awareness or cross-layer plumbing. No PyO3 or Python signature changes — the fix is entirely internal to the Rust tokenizer.

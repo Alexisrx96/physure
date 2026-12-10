@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commit 068c9bc5). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Write down which part of the `physure` Python package may import which, and make a test enforce it, with today's 26 violations recorded as exceptions that can only shrink. No behaviour change: this is the baseline the other three A2 pull requests (B, C, D) start from.
 
 **Architecture:** A layer map and the list of exceptions live in one TOML file. One pytest module reads the package's source with `ast` (nothing is imported, no dependency is added), classifies every module, collects every import as `top` (runs at import time), `lazy` (inside a function) or `typing` (under `TYPE_CHECKING`), and checks the rule. It fails on a new violation, on an exception that no longer matches the code, and on a module that belongs to no layer. Design: `docs/superpowers/specs/2026-10-27-a2-layering-contract-design.md`.

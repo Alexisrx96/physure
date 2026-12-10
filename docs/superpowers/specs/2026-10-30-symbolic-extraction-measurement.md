@@ -1,7 +1,8 @@
 # Extracting the symbolic engine (N3) — measurement and recommendation
 
+> **Status (2026-12-09):** Abandoned: decided option A, do nothing; recorded under Not planned in docs/ROADMAP.md ("Extracting the symbolic engine into its own crate"). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** recommendation **A, do nothing**; the maintainer confirms or sets a threshold (below).
 **Base:** local `main` @ `eea89d6`
 **Follows:** the draft `2026-10-30-draft-symbolic-extraction.md` (next step N3 of `2026-10-30-post-a1-inventory.md`), whose recommendation was "measure before deciding".
 

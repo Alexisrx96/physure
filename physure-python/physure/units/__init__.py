@@ -2,7 +2,11 @@
 
 Nothing is listed here. Every name is looked up in the registry of the domain
 (the catalog and the plugins), so ``from physure import units`` and ``import
-physure.units`` answer the same.
+physure.units`` both give the units as attributes (``units.m``). They are not
+the same object: ``from physure import units`` can be the registry itself,
+which also has its own methods (``available_units``, ``register``, ...),
+while ``import physure.units`` binds this module, which has only the
+attribute lookup.
 """
 
 from __future__ import annotations

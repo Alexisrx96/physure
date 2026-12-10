@@ -1,6 +1,7 @@
 # Reserved names: words a program can never rebind — design
 
-**Status:** design approved section by section by the user on 2026-11-16. Phases 1, 2 and 3 are implemented (plans `2026-11-16-reserved-names-phase-1.md`, `-phase-2.md` and `2026-11-17-reserved-names-phase-3.md`).
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commits 63922bb2, 5dad248f and d0beea2d; CHANGELOG [0.5.0]). One line of the body is out of date: `sec`, `csc`, `cot` and `erf` became core functions (audit T4, commit d5b673d) and are reserved; `physure-script/src/reserved.rs` is the table, not this spec. Historical record: the code and CHANGELOG are the source of truth.
+
 **Scope of this spec:** the set of reserved names, one function that decides, and where it is enforced (interpreter, static checker, symbolic-string parser, hosts). Each phase of §9 gets its own implementation plan.
 
 ## 1. Why

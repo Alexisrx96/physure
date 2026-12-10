@@ -1,6 +1,7 @@
 # After A1: inventory of findings and next steps
 
-**Status:** DRAFT inventory. Nothing here is approved or scheduled.
+> **Status (2026-12-09):** Superseded: an inventory of 2026-10-30, the day after 0.3.0; only section 0 was updated (2026-10-31). Sections 1 to 7 describe 0.3.0 as it was (Java not yet public, PR #70 open, the release pipeline unverified). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30, the day after 0.3.0 was published.
 **What it is for:** one place that lists what is left after A1, with the evidence for each item and a draft spec for the ones that need a decision. Each draft is meant to go through a brainstorming pass with the maintainer before it becomes a plan; the questions it needs answered are at the end of each draft and collected at the bottom of this file.
 

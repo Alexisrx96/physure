@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: PR #59, merge 9c8d566a). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add transparent `rayon`-based parallelism to `Expr::ForExpr` above a configurable
 element-count threshold, plus an explicit `parallel_map(fn, vector)` builtin, per
 [docs/superpowers/specs/2026-08-12-track-b-concurrency-design.md](../specs/2026-08-12-track-b-concurrency-design.md).

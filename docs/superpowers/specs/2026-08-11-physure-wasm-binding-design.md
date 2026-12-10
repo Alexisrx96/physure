@@ -1,5 +1,7 @@
 # physure-wasm — WebAssembly/JS/TS binding crate
 
+> **Status (2026-12-09):** Shipped in 0.4.0 (evidence: tag `wasm-v0.4.0`, npm package `physure`; the crate was scaffolded in commit e46eb596). Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 `physure-core` is wrapped by three language bindings today: `physure-python` (PyO3), `physure-java` (JNI, published to Maven Central), and none yet for JS/TS. `physure-core/Cargo.toml`'s header comment already names the fourth as `physure-wasm` ("All FFI wrappers (physure-python, physure-wasm, physure-java) depend on this"), and the roadmap lists WebAssembly (`wasm-bindgen`) as a planned cross-language binding.

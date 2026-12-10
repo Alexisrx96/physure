@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name        = "physure"
 version     = "0.5.0"
-description = "High-performance physical dimension engine. Rust-first, zero-copy FFI. Successor to physure."
+description = "High-performance physical dimension engine. Rust-first, zero-copy FFI."
 readme      = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -76,7 +76,7 @@ docs = [
 "Homepage"      = "https://github.com/Alexisrx96/physure"
 "Bug Reports"   = "https://github.com/Alexisrx96/physure/issues"
 "Source"        = "https://github.com/Alexisrx96/physure"
-"Documentation" = "https://physure.readthedocs.io/"
+"Documentation" = "https://github.com/Alexisrx96/physure/tree/main/docs"
 
 # ── Maturin configuration ────────────────────────────────────────────────────
 # maturin builds the Rust extension from physure-python/

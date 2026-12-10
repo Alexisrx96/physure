@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.5.0 (evidence: commit 5e5187d onward; CHANGELOG 0.5.0, "`max`, `min`, a vector, `linspace` and `round` refuse values of different dimensions"). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** `max`/`min` of different dimensions, a vector of different dimensions, `linspace` with endpoints of different dimension and `round` with decimals that carry a unit are errors, instead of answers with a confident unit.
 
 **Architecture:** One shared helper in `physure-script` says whether two numeric `PhsValue`s have the same dimension and words the error; `extremum`, the `vector` builtin, `collect_vector` (elementwise results), `linspace` and `round` use it. The checker's `mixed-extremum` warning becomes an error and `check::explains` learns the new runtime words.

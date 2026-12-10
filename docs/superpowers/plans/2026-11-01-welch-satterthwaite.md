@@ -1,5 +1,7 @@
 # Welch–Satterthwaite — plan
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: D1 to D4 in commits 702a9fe1, e427c31d, ff863947 and fdcb0688). The Java part it leaves out was added later by 2026-11-02-java-provenance.md. The boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Spec:** `docs/superpowers/specs/2026-11-01-welch-satterthwaite-design.md`
 **Branch:** `feat/welch-satterthwaite` (worktree `.claude/worktrees/welch-satterthwaite`), off `main` @ `7786740`.
 **Commit rule:** every commit ends with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`; nothing is pushed or merged without the maintainer's word. Chat, docs, commits and comments are English.

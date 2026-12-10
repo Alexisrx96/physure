@@ -1,6 +1,6 @@
 # Scientific Companion Roadmap: Advanced Features for Physure
 
-**Status: Specification.** Implemented: GUM propagation, Monte Carlo propagation and effective degrees of freedom (in the core), and a unit-aware ODE solver in Python. Not started: the Buckingham $\pi$ solver (only a neural-network layer in `physure.nn` uses the idea), IAPWS-IF97, the Polars accessor and Kalman filtering.
+**Status: Specification.** Implemented: GUM propagation, Monte Carlo propagation, Type A uncertainty with degrees of freedom, coverage factor and expanded uncertainty (0.4.0; section 2.2 shows the shipped names), and a unit-aware ODE solver in Python (`physure.application.solver_service.solve_unit_aware_ivp`, needs SciPy). Not started: Type B distribution helpers (rectangular, triangular), a `MetrologyQuantity` class, the Buckingham $\pi$ solver (only a neural-network layer in `physure.nn` uses the idea), IAPWS-IF97, the Polars accessor and Kalman filtering.
 
 > 🗺️ **Status and priority live in the [Roadmap](ROADMAP.md).** This document is a design: what it describes is scheduled, or parked, there.
 
@@ -83,9 +83,29 @@ Industrial calibration laboratories require uncertainty calculations compliant w
 *   **Degrees of Freedom ($\nu_{\text{eff}}$):** When combining uncertainties with different degrees of freedom, the Welch-Satterthwaite equation is applied:
     $$\nu_{\text{eff}} = \frac{u_c^4}{\sum \frac{u_i^4}{\nu_i}}$$
 
-### 2.2. API Design Proposal
+### 2.2. API: what ships, and what is still a proposal
+Type A, degrees of freedom, the coverage factor and the expanded uncertainty ship (0.4.0) under these names: `Q_(value, unit, uncertainty, dof=9)`, `Q_.from_samples([...])` (Type A, $N-1$ degrees of freedom), `q.dof`, `q.coverage_factor(p)` and `q.expanded(p)` in Python; `dof`, `coverage_factor` and `expanded` in PHS; `withDof`, `fromSamples`, `effectiveDof`, `coverageFactor` and `expandedUncertainty` in WASM. What does not exist: `physure.ext.metrology`, a `MetrologyQuantity` class, and the Type B conversion of a bound (rectangular $a/\sqrt{3}$, triangular $a/\sqrt{6}$), which a user writes by hand:
+
 ```python
-from physure.ext.metrology import MetrologyQuantity
+from math import sqrt
+from physure import Q_
+
+# Type A: s/sqrt(N) with N - 1 = 9 degrees of freedom
+a = Q_(10.003, "V", 0.002 / sqrt(10), dof=9)
+# Type B: rectangular bound of 0.005 V, a/sqrt(3), infinite degrees of freedom
+b = Q_(0, "V", 0.005 / sqrt(3))
+
+v = a + b
+print(v.uncertainty)         # 0.002955... V (u_c)
+print(v.dof)                 # 4290.25 (Welch-Satterthwaite; the rectangular input has infinite dof)
+print(v.coverage_factor())   # 1.9605 (k at 95 %)
+print(v.expanded())          # (10.003 ± 0.006) V (k=1.96, p=95 %)   U = k * u_c = 0.0058 V
+```
+
+The original proposal, kept for the Type B helpers that are still missing, is:
+
+```python
+from physure.ext.metrology import MetrologyQuantity  # proposed, does not exist
 
 # Define a voltage measurement with Type A (statistical) and Type B inputs
 v_meas = MetrologyQuantity(
@@ -95,12 +115,12 @@ v_meas = MetrologyQuantity(
 )
 
 print(v_meas.combined_uncertainty) # 0.00295 V
-print(v_meas.degrees_of_freedom)    # 29.56 (Welch-Satterthwaite)
+print(v_meas.degrees_of_freedom)    # 4290 (Welch-Satterthwaite)
 
 # Output expanded uncertainty at 95% confidence
 expanded = v_meas.expanded(confidence=0.95)
 print(expanded)
-# Output: 10.0030 +/- 0.0059 V (k=2.04)
+# Output: 10.0030 +/- 0.0058 V (k=1.96)
 ```
 
 ---
@@ -184,11 +204,28 @@ acceleration = da.diff("time") / 1.0 # Result automatically decorated with m/s^2
 For highly non-linear equations, linear (derivative-based) uncertainty propagation underestimates or distorts the true uncertainty. A Monte Carlo propagation draws random samples to build a probability density function of the result.
 
 ### 5.1. Integration with Backends
-This utilizes PyTorch or JAX to compute thousands of samples in parallel (often GPU-accelerated), returning the empirical mean and standard deviation.
+Monte Carlo propagation ships in the Rust core (`MonteCarloBackend`): a CPU draw of normal samples, seeded and deterministic by default, with the sample count taken from `[Settings] monte_carlo_samples` (default 1000, at most 10,000,000). It is selected with `physure.propagation_mode("monte_carlo")`. Running it through PyTorch or JAX on a GPU is a proposal, not built.
 
-### 5.2. API Design Proposal
+### 5.2. API: what ships
 ```python
-from physure import Q_, uncertainty_mode
+import physure
+from physure import Q_
+
+x = Q_(2.0, "s", 0.2)
+y = Q_(5.0, "s", 0.5)
+print(x * y)                      # linear (GUM) propagation: 10 ± 1.41 s²
+
+# The mode is read when a quantity is created: build the quantities inside the block.
+with physure.propagation_mode("monte_carlo"):
+    x = Q_(2.0, "s", 0.2)
+    y = Q_(5.0, "s", 0.5)
+    print(x * y)                  # (9.9176 ± 1.4409) s², seeded, so repeatable
+```
+
+`physure.uncertainty_mode(...)` is a different thing: it only records a mode that makes the JIT step aside, and it does not switch the propagation. The original proposal below, with a `backend="torch"` option and a sample count in the context manager, does not exist:
+
+```python
+from physure import Q_, uncertainty_mode  # proposed use, not how uncertainty_mode behaves today
 
 # A highly non-linear relationship: y = exp(A * sin(B) / C^2)
 A = Q_(2.0, "s", uncertainty=0.2)
@@ -217,10 +254,35 @@ In mathematical modeling, physical simulations fail if rate equations are integr
 We wrap standard integration algorithms. Before stepping, the solver checks that:
 $$\text{Dimension of } \frac{dy}{dt} = \frac{[y]}{[t]}$$
 
-### 6.2. API Design Proposal
+### 6.2. API: `solve_unit_aware_ivp`
+The solver is `physure.application.solver_service.solve_unit_aware_ivp` (it needs SciPy and returns an `ODESolution`). `physure.ext.simulation` and `solve_ivp_safe` do not exist. The function takes and returns lists of quantities:
+
 ```python
 from physure import Q_
-from physure.ext.simulation import solve_ivp_safe
+from physure.application.solver_service import solve_unit_aware_ivp
+
+g = Q_(9.81, "m/s^2")
+drag = Q_(0.2, "kg/m")
+mass = Q_(80, "kg")
+
+# dv/dt = -g + (drag/mass) * v^2   (v is negative while falling, so drag opposes it)
+def falling_body(t, y):
+    return [-g + (drag / mass) * (y[0] ** 2)]
+
+sol = solve_unit_aware_ivp(
+    falling_body,
+    t_span=[Q_(0, "s"), Q_(10, "s")],
+    y0=[Q_(0, "m/s")],
+)
+print(sol)          # ODESolution(t=[0.00 s...10.00 s], num_states=1)
+print(sol.y[0][-1])  # -57.409... m/s
+```
+
+The original proposal, kept for its `Quantity["s"]` signature checks (not built), was:
+
+```python
+from physure import Q_
+from physure.ext.simulation import solve_ivp_safe  # proposed, does not exist
 
 # Define physics variables
 g = Q_(9.81, "m/s^2")
@@ -257,7 +319,7 @@ Let the state vector be $\vec{x}$ (e.g., containing position $[L]$, velocity $[L
 *   **Kalman Gain $K$**: The gain calculation $K = P H^T (H P H^T + R)^{-1}$ is verified to ensure that the units of the correction step $K \vec{y}$ match the state vector $\vec{x}$ exactly:
     $$[K_{i,j}] = \frac{[x_i]}{[y_j]}$$
 
-The symbolic math engine in `physure_core` computes these Jacobians analytically, verifying unit consistency across all propagation and update matrices.
+The symbolic engine of `physure-script` can differentiate an expression, but no Jacobian assembly and no EKF is built; `physure.ext.control` does not exist.
 
 ### 7.2. API Design Proposal
 
@@ -327,7 +389,8 @@ flowchart LR
 | **GUM Uncertainty Framework** | Joint Committee for Guides in Metrology (JCGM). (2008). *Evaluation of measurement data — Guide to the expression of uncertainty in measurement* (GUM 1995). JCGM 100:2008 / ISO/IEC Guide 98-3:2008. | [BIPM JCGM 100:2008](https://www.bipm.org/documents/20126/2071204/JCGM_100_2008_E.pdf) |
 | **Welch-Satterthwaite $\nu_{\text{eff}}$** | Welch, B. L. (1947). *The generalization of 'Student's' problem when several different population variances are involved*. Biometrika, 34(1/2), 28–35. | [DOI: 10.2307/2332510](https://doi.org/10.2307/2332510) |
 | **Monte Carlo GUM Supplement 1** | Joint Committee for Guides in Metrology (JCGM). (2008). *Evaluation of measurement data — Supplement 1 to the GUM — Propagation of distributions using a Monte Carlo method*. JCGM 101:2008. | [DOI: 10.59161/JCGM101-2008](https://doi.org/10.59161/JCGM101-2008) |
-| **IAPWS-IF97 Water & Steam** | Wagner, W., et al. (2000). *The IAPWS Formulation 1995 for the Thermodynamic Properties of Ordinary Water Substance for General and Scientific Use*. Journal of Physical and Chemical Reference Data, 29(5), 1413–1437. | [DOI: 10.1063/1.1461829](https://doi.org/10.1063/1.1461829) |
+| **IAPWS-IF97 Water & Steam** | Wagner, W., et al. (2000). *The IAPWS Industrial Formulation 1997 for the Thermodynamic Properties of Water and Steam*. Journal of Engineering for Gas Turbines and Power, 122(1), 150–184. | [DOI: 10.1115/1.483186](https://doi.org/10.1115/1.483186) |
+| **IAPWS-95 Water** | Wagner, W., & Pruss, A. (2002). *The IAPWS Formulation 1995 for the Thermodynamic Properties of Ordinary Water Substance for General and Scientific Use*. Journal of Physical and Chemical Reference Data, 31(2), 387–535. | [DOI: 10.1063/1.1461829](https://doi.org/10.1063/1.1461829) |
 | **Extended Kalman Filter (EKF)** | Schmidt, S. F. (1966). *Applications of state-space methods to navigation problems*. Advances in Control Systems, 3, 293–340. | [DOI: 10.1016/B978-1-4831-6716-9.50011-4](https://doi.org/10.1016/B978-1-4831-6716-9.50011-4) |
 | **Unit Types in Computing** | Kennedy, A. (2010). *Types for units-of-measure: theory and practice*. CEFP 2009, LNCS 6299, pp. 268–305. | [DOI: 10.1007/978-3-642-17685-2_8](https://doi.org/10.1007/978-3-642-17685-2_8) |
 

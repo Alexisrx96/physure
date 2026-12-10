@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commit 66823d03; `physure-script/src/parser/{mod,statements,expressions,quantities,shadowing,tests}.rs`). The modularization spec and plan it cites were never committed. The boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Design spec:** `docs/superpowers/specs/2026-08-25-physure-script-parser-split-design.md` — read it first; this plan implements it exactly.
 
 **Goal:** Split `physure-script/src/parser.rs` (1683 lines, the largest file in the crate) into `parser/{mod,statements,expressions,quantities,shadowing,tests}.rs`, following the same pattern already used for `builtins/` and `interpreter/` in this crate.

@@ -6,7 +6,18 @@ from physure.scripts.generate_types import generate
 
 
 def main():
-    """Entry point for the Physure CLI."""
+    """Entry point of the ``physure`` console command.
+
+    Subcommands: ``sync-types`` (regenerate the type stubs of the unit
+    catalog), ``repl`` (calculator, or evaluate expressions and exit) and
+    ``run`` (a ``.phs`` file or expression). With no subcommand and a first
+    argument that does not start with ``-``, the arguments are evaluated as
+    PHS. ``python -m physure`` does not go through here and has no options.
+
+    ``sync-types`` rewrites three tracked files (``_generated_types.py``,
+    ``core/registry.pyi`` and ``units/__init__.pyi``), although its success
+    message names only the first two.
+    """
     parser = argparse.ArgumentParser(description="Physure CLI Tool")
     subparsers = parser.add_subparsers(dest="command")
 

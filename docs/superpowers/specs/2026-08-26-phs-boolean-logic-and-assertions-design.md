@@ -1,6 +1,7 @@
 # PHS boolean logic and condition assertions
 
-**Status:** Proposed follow-up to the implemented Quantity-only assertion contract
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit b5cd4cbe, `True`/`False` and `not`/`and`/`or`). Historical record: the code and CHANGELOG are the source of truth.
+
 **Audience:** PHS maintainers, binding maintainers, and authors of engineering validation scripts
 
 ## Context

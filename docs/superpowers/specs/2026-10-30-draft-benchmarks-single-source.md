@@ -1,6 +1,7 @@
 # Draft: one source for the benchmark numbers (F1)
 
-**Status:** DRAFT, not approved. Source: finding F1 of `2026-10-30-post-a1-inventory.md`.
+> **Status (2026-12-09):** Shipped in 0.4.0 as a plain commit, no successor spec (evidence: commit 4d8ef708, one benchmarks page measured on 0.3.0). Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## Problem
 

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commits 029a1d13 and b026d88d; the parity suite is `physure-python/tests/core/test_unit_algebra_parity.py`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add the tests that compare Python's unit algebra with the Rust core over the whole catalog, freeze Python's unit semantics as a golden file, and publish the divergence report. No behaviour changes: this is the safety net the later A1 stages are built on.
 
 **Architecture:** Rust is the oracle for conversions. The PHS `=>` operator runs inside `physure-core`'s registry and returns a native `Quantity` with a `float` magnitude, reachable from Python as `physure._core.evaluate_phs_native`; Python's `Q_(v, a).to(b)` is compared with it using exact equality. Every difference is classified. An unclassified difference fails the suite; each known gap is a strict `xfail`, so it can only shrink. Python facts that Rust cannot answer yet (`kind`, `is_linear`, `simplify`, alias formatting) are frozen in a golden JSON file. Design: `docs/superpowers/specs/2026-10-27-a1-rust-owned-unit-algebra-design.md`, Stage 0.

@@ -1,5 +1,7 @@
 # A1 Stage 0 — divergence report
 
+> **Status (2026-12-09):** Shipped in 0.3.0 as a measurement taken before A1 stage 1 (2026-10-27): every divergence class it lists was closed by the later A1 stages, and the parity suite it led to (commit 029a1d13) still runs. Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-27
 **Measured on:** local `main` after the repo-hygiene work (Python and Rust share one catalog)
 **Tests:** `physure-python/tests/core/test_unit_algebra_parity.py`, golden file `physure-python/tests/core/golden/unit_semantics.json`

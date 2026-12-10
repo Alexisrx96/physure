@@ -37,11 +37,11 @@ graph TD
 
 ---
 
-## 3. Detailed Subsystem Design
+## 1. Detailed Subsystem Design
 
 To maintain the **zero runtime dependencies** policy and keep the **first-use import time under 0.5s**, the chemistry subsystem will reside entirely in the `physure/ext/chemistry/` package and be loaded lazily.
 
-### 3.1. Species Representation (`species.py`)
+### 1.1. Species Representation (`species.py`)
 A `Species` object represents a chemical compound or element. It parses chemical formulas, calculates their molar masses, and handles uncertainty (e.g., due to isotopic distribution).
 
 *   **Formula Parser:** A lightweight, pure-Python parser using regular expressions to parse nested chemical formulas:
@@ -49,7 +49,7 @@ A `Species` object represents a chemical compound or element. It parses chemical
 *   **Periodic Table Database:** A compact dictionary of IUPAC standard atomic weights with experimental uncertainties (e.g., Hydrogen: $1.008 \pm 0.0002\text{ g/mol}$).
 *   **Uncertainty Integration:** The molar mass is returned as a `Quantity` with an attached `UncorrelatedUncertainty` or `CorrelatedUncertainty`.
 
-### 3.2. Molar Equivalency (`equivalency.py`)
+### 1.2. Molar Equivalency (`equivalency.py`)
 This ties `Species` to Physure's existing equivalency framework.
 *   In SI, the base unit for Mass (`M`) is `kg`, and the base unit for Amount of Substance (`N`) is `mol`.
 *   If a substance has a molar mass $M_{\text{base}}$ (in `kg/mol`), the conversion functions are:
@@ -70,7 +70,7 @@ def molar_equivalency(species: Species) -> EquivalencyList:
     ]
 ```
 
-### 3.3. Reaction Balancing & Stoichiometry (`reaction.py`)
+### 1.3. Reaction Balancing & Stoichiometry (`reaction.py`)
 This represents chemical reactions and performs calculations on reactants and products.
 *   **Equation Parsing:** Parses strings like `"2 H2 + O2 -> 2 H2O"`.
 *   **Balancer:** Solves the linear system of elemental conservation equations to find the stoichiometric coefficients (stoichiometric matrix kernel). Since external libraries like SciPy or SymPy are optional, we implement a lightweight Gaussian elimination solver in pure Python (falling back to a compiled Rust routine in `physure_core` for complex networks).
@@ -78,11 +78,11 @@ This represents chemical reactions and performs calculations on reactants and pr
 
 ---
 
-## 4. Key API Examples
+## 2. Key API Examples
 
 Here is how the proposed API will look in practice, following the Physure aesthetic:
 
-### 4.1. Substance-Aware Unit Conversion
+### 2.1. Substance-Aware Unit Conversion
 Converting mass to moles is normally impossible because their dimensions are different. Using the molar equivalency, it becomes trivial:
 
 ```python
@@ -90,7 +90,7 @@ from physure import Q_, equivalencies
 from physure.ext.chemistry import Species, molar_equivalency
 
 # 1. Define species (which automatically computes its molar mass)
-water = Species("H2O")  # Molar Mass: 18.01528 +/- 0.0005 g/mol
+water = Species("H2O")  # Molar Mass: 18.015 +/- 0.0011 g/mol
 
 # 2. Define a mass Quantity
 water_mass = Q_(18.015, "g", uncertainty=0.01)
@@ -100,10 +100,10 @@ with equivalencies(molar_equivalency(water)):
     water_moles = water_mass.to("mol")
 
 print(water_moles)
-# Output: 0.99998 +/- 0.00055 mol  (propagates mass scale + molar mass error)
+# Output: 1.0 +/- 0.00056 mol  (propagates mass scale + molar mass error)
 ```
 
-### 4.2. Chemical Reactions and Stoichiometric Uncertainty
+### 2.2. Chemical Reactions and Stoichiometric Uncertainty
 We can define a reaction, balance it, and calculate product yield with propagated uncertainties from scale measurements.
 
 ```python
@@ -124,15 +124,15 @@ print(f"Limiting reactant: {results.limiting_reactant}")
 print(f"Theoretical water yield: {results.yields['H2O'].to('g')}")
 # Output:
 # Limiting reactant: O2
-# Theoretical water yield: 56.31 +/- 0.23 g
+# Theoretical water yield: 56.30 +/- 0.23 g
 ```
 
-### 4.3. Physical-Chemical Interactions: Ideal Gas Law
+### 2.3. Physical-Chemical Interactions: Ideal Gas Law
 Since species are associated with molar masses, we can easily cross from chemical quantities to physical quantities like pressure, volume, and temperature:
 
 ```python
-from physure import Q_
-from physure.ext.chemistry import Species
+from physure import Q_, equivalencies
+from physure.ext.chemistry import Species, molar_equivalency
 
 # Ideal Gas: PV = nRT  => P = nRT/V
 R = Q_(8.314462618, "J/(mol*K)") # Gas Constant
@@ -152,7 +152,7 @@ print(pressure.to("atm"))
 # Output: 5.56 atm (perfectly verified and unit-safe!)
 ```
 
-### 4.4. Kinetics: Arrhenius Equation
+### 2.4. Kinetics: Arrhenius Equation
 Verifying physical-chemical rate constants:
 $$k = A \exp\left(-\frac{E_a}{R T}\right)$$
 
@@ -170,16 +170,23 @@ R = Q_(8.314, "J/(mol*K)")
 T = Q_(298.15, "K")
 
 # Exponent check:
-# (75000 J/mol) / (8.314 J/mol*K * 298.15 K) => Dimensionless
-exponent = E_a / (R * T) # Exp evaluates to dimensionless Quantity!
+# (75 kJ/mol) / (8.314 J/mol*K * 298.15 K) => Dimensionless
+exponent = E_a / (R * T)  # prints 0.0302... kJ*s^2/(kg*m^2): dimensionless, but not scaled to 1
 
-k = A * math.exp(-exponent.magnitude)
-print(f"Rate constant: {k}") # 0.72 s^-1
+# `.magnitude` would read 0.0302 here; `.to('')` converts kJ to J first and gives 30.256
+k = A * math.exp(-exponent.to('').magnitude)
+print(f"Rate constant: {k}")  # Rate constant: 0.724164705925672 Hz
 ```
+
+The commented line is the point of the example: `exponent.magnitude` is the number in the unit
+the quotient happens to be written in, so `math.exp(-exponent.magnitude)` gives a result that is
+wrong by many orders of magnitude and carries a confident unit. Convert to the dimensionless unit
+first, as above (run on 0.5.0; the library's own helper, `physure.ext.chemistry.arrhenius`, does
+this).
 
 ---
 
-## 5. Feasibility and Constraints Analysis
+## 3. Feasibility and Constraints Analysis
 
 | Metric/Constraint | Feasibility Rating | Mitigation Strategy |
 | :--- | :--- | :--- |
@@ -188,12 +195,12 @@ print(f"Rate constant: {k}") # 0.72 s^-1
 | **Uncertainty Propagation** | 🟢 **100% Feasible** | Already supported natively by Physure's `equivalencies` and automatic differentiation. Works out-of-the-box. |
 | **Multi-backend / JIT Compilation** | 🟡 **70% Feasible** | Equivalency conversions and chemical functions will compile fine with `torch.compile` / `jax.jit`. However, reaction *balancing* (which requires solving systems of equations) should be done at configuration time, not within dynamic trace loops. |
 | **Performance Overhead** | 🟢 **90% Feasible** | Pure Python is fast enough for small chemical reactions. For complex reaction networks (e.g., combustion models), we can implement a Rust solver in `physure_core` as an optional performance boost. |
-| **Rust Core Integration** | 🟢 **95% Feasible** | Periodic table is a compile-time `phf::Map`, formula parser is a simple recursive descent, RREF is Fraction-exact — all natural in Rust with zero dependencies. |
+| **Rust Core Integration** | 🟢 **95% Feasible** | As built: atomic weights are catalog data (`[AtomicWeights:<edition>]`), not a compile-time `phf::Map`; the formula parser is a recursive descent; the RREF is exact (`Rational64`). |
 | **PHS Grammar Extension** | 🟢 **90% Feasible** | Chemistry builtins (`species()`, `balance()`, `arrhenius()`) follow the existing function-call pattern. Reaction arrow notation requires one new grammar rule (`reaction_expr`) but doesn't conflict with existing operators. |
 
 ---
 
-## 6. Phase-by-Phase Implementation Roadmap
+## 4. Phase-by-Phase Implementation Roadmap
 
 ### Phases 1–4: Python Extension (✅ Complete)
 
@@ -213,7 +220,7 @@ print(f"Rate constant: {k}") # 0.72 s^-1
 
 ---
 
-### Phase 5: Rust Core Chemistry Module (`physure_core::chemistry`) 🚧
+### Phase 5: Rust Core Chemistry Module (`physure_core::chemistry`): core part ✅, 5.6 (PyO3 bindings) not started
 
 **Goal**: Port the core chemistry data structures and algorithms to Rust for performance, cross-language availability, and native PHS integration.
 
@@ -228,7 +235,7 @@ physure-core/src/chemistry/
 ├── formula.rs          # Recursive descent formula parser
 ├── species.rs          # Species struct with molar_mass() -> Quantity
 ├── reaction.rs         # Reaction balancing (exact Fraction RREF)
-├── stoichiometry.rs    # Yield, limiting reactant, extent of reaction
+├── stoichiometry.rs    # Yield, limiting reactant, extent of reaction (NOT PORTED: the file does not exist)
 └── thermo.rs           # Arrhenius, Clausius-Clapeyron, Gibbs, standard data
 ```
 
@@ -255,89 +262,59 @@ atomic_weights = standard
 
 A recursive descent parser replacing the Python regex/stack approach. This handles nested parentheses (`Ca(NO3)2`), hydrates (`CuSO4·5H2O`), and Unicode subscripts (`H₂O`):
 
+As built (`physure-core/src/chemistry/formula.rs`), there is no `Composition` struct and no `phf` table:
+
 ```rust
-pub struct Composition {
-    pub elements: Vec<(String, u32)>,  // Sorted by element symbol
-}
-
-impl Composition {
-    /// Parses "Ca(NO3)2" -> [("Ca", 1), ("N", 2), ("O", 6)]
-    pub fn parse(formula: &str) -> Result<Self, ChemistryError> {
-        let normalized = normalize_subscripts(formula);
-        let tokens = tokenize(&normalized)?;
-        let elements = parse_tokens(&tokens)?;
-        Ok(Self { elements })
-    }
-
-    /// Molar mass; the atoms of one element add linearly, the elements in quadrature (IUPAC).
-    pub fn molar_mass(&self) -> (f64, f64) {
-        let mut mass = 0.0;
-        let mut variance = 0.0;
-        for (symbol, count) in &self.elements {
-            let (elem_mass, elem_unc) = ATOMIC_WEIGHTS
-                .get(symbol.as_str())
-                .expect("Unknown element");
-            mass += *count as f64 * elem_mass;
-            variance += (*count as f64 * elem_unc).powi(2);
-        }
-        (mass, variance.sqrt())
-    }
-}
+pub type Composition = BTreeMap<String, u32>;          // element symbol -> atom count, sorted
+pub fn parse_formula(formula: &str) -> PhysureResult<Composition>;
 ```
 
-**Performance**: The Rust parser avoids regex compilation overhead and processes formulas in a single pass with no heap allocation for simple compounds (stack-based `SmallVec<[(String, u32); 8]>`).
+The molar mass is not computed in the parser: `Species::molar_mass` (section 5.4) reads each
+element's weight from the catalog in scope, and the atoms of one element add linearly while the
+elements combine in quadrature (IUPAC). The original design sketched a compile-time
+`ATOMIC_WEIGHTS` table, a `Composition::parse` returning a `Vec<(String, u32)>` and a stack-based
+`SmallVec`; none of that was built (the chemistry module uses no `phf` table and no `SmallVec`).
 
 #### 5.4. Species Struct in Rust (`species.rs`)
 
-```rust
-use crate::quantity::Quantity;
-use crate::units::UnitRegistry;
+As built (`physure-core/src/chemistry/species.rs`):
 
-pub struct Species {
-    pub formula: String,
-    pub composition: Composition,
-}
+```rust
+pub struct Species { /* formula: String, composition: Composition */ }
 
 impl Species {
-    pub fn new(formula: &str) -> Result<Self, ChemistryError> {
-        let composition = Composition::parse(formula)?;
-        Ok(Self { formula: formula.to_owned(), composition })
-    }
-
-    /// Returns molar mass as a physure Quantity in g/mol with uncertainty.
-    pub fn molar_mass(&self, registry: &UnitRegistry) -> Quantity {
-        let (mass, unc) = self.composition.molar_mass();
-        Quantity::new(mass, registry.parse_unit("g/mol").unwrap())
-            .with_uncertainty(unc)
-    }
+    pub fn new(formula: &str) -> PhysureResult<Self>;
+    pub fn molar_mass(&self) -> PhysureResult<Quantity>;      // g/mol, from the catalog in scope
+    pub fn molar_mass_parts(&self) -> PhysureResult<(f64, f64)>;
 }
+pub fn mass_to_moles(mass: &Quantity, species: &Species) -> PhysureResult<Quantity>;
+pub fn moles_to_mass(moles: &Quantity, species: &Species) -> PhysureResult<Quantity>;
 ```
+
+`molar_mass` takes no registry argument: the weights come from the catalog in scope, and each
+element is one stable uncertainty source, so a molar mass cancels against itself
+(`n = m / M` and back is `m` again).
 
 #### 5.5. Reaction Balancing in Rust (`reaction.rs`) ✅
 
 Port the Python Fraction-based RREF to Rust using the [`num-rational`](https://crates.io/crates/num-rational) crate (compile-time only, no runtime allocation for small matrices):
 
+As built (`physure-core/src/chemistry/reaction.rs`), with `num_rational::Rational64` and checked
+operations, not `Ratio<i64>`; there is no `BalancedReaction` or `from_str`:
+
 ```rust
-use num_rational::Ratio;
-use num_integer::Integer;
+pub fn balance(reactants: &[Species], products: &[Species]) -> PhysureResult<(Vec<i64>, Vec<i64>)>;
 
-pub struct BalancedReaction {
-    pub reactants: Vec<(Species, i64)>,   // (species, coefficient)
-    pub products: Vec<(Species, i64)>,
-    pub reversible: bool,
-}
-
-impl BalancedReaction {
-    /// Parses "H2 + O2 -> H2O" and solves for smallest positive integer coefficients.
-    pub fn from_str(equation: &str) -> Result<Self, ChemistryError> {
-        let (reactant_formulas, product_formulas, reversible) = parse_equation(equation)?;
-        let coeffs = balance_rref(&reactant_formulas, &product_formulas)?;
-        // ... construct BalancedReaction
-    }
+pub struct Reaction { /* reactants, products, whole coefficients, reversible */ }
+impl Reaction {
+    pub fn new(reactants: Vec<Species>, products: Vec<Species>, reversible: bool) -> PhysureResult<Self>;
+    pub fn from_string(equation: &str) -> PhysureResult<Self>;   // "2 H2 + O2 -> 2 H2O"
+    pub fn reactant_coeffs(&self) -> &[i64];
+    pub fn product_coeffs(&self) -> &[i64];
 }
 ```
 
-**Why exact arithmetic**: Floating-point RREF introduces rounding that can produce incorrect integer coefficients for reactions with large stoichiometric numbers (e.g., combustion of octane: $2 \text{C}_8\text{H}_{18} + 25 \text{O}_2 \to 16 \text{CO}_2 + 18 \text{H}_2\text{O}$). The `Ratio<i64>` type guarantees exact results.
+**Why exact arithmetic**: Floating-point RREF introduces rounding that can produce incorrect integer coefficients for reactions with large stoichiometric numbers (e.g., combustion of octane: $2 \text{C}_8\text{H}_{18} + 25 \text{O}_2 \to 16 \text{CO}_2 + 18 \text{H}_2\text{O}$). The `Rational64` type guarantees exact results, and every operation is checked, so an overflow is an error.
 
 > 📄 **Reference**: Smith, W.R. & Missen, R.W. "Chemical Reaction Stoichiometry (CRS): A Tutorial." *Chemical Engineering Education* 33.1 (1999). Available at [Waterloo](https://uwaterloo.ca/chemical-engineering/sites/default/files/uploads/documents/experiment4-crs_tutorial.pdf).
 
@@ -383,7 +360,7 @@ except ImportError:
 
 ---
 
-### Phase 6: PHS DSL Native Chemistry Support 🚧
+### Phase 6: PHS DSL Native Chemistry Support 📋 (not started)
 
 **Goal**: Make chemistry a first-class citizen in the PHS language, so users can write chemical expressions directly in `.phs` scripts without Python.
 
@@ -606,7 +583,7 @@ console.log(rxn.productCoeffs);  // [2, 3]
 ```mermaid
 graph TB
     subgraph "physure_core::chemistry (Rust)"
-        Elements["elements.rs<br/>phf::Map 118 elements"]
+        Elements["elements.rs<br/>atomic weights from the catalog"]
         Formula["formula.rs<br/>Recursive descent parser"]
         SpeciesR["species.rs<br/>Species struct"]
         ReactionR["reaction.rs<br/>Fraction RREF balancer"]
@@ -648,7 +625,7 @@ graph TB
 
 ---
 
-## 7. Scientific References
+## 5. Scientific References
 
 | Topic | Paper / Standard | Link |
 |:---|:---|:---|

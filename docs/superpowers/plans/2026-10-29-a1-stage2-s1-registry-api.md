@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commit 1bea39e5). The note in its header that it has not been replayed yet is from before execution. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** `physure._core.UnitRegistry` answers, as methods, the questions that Python's `CompoundUnit` answers with the `UnitSystem` (dimension, conversion factor, kind, linearity, alias, simplified form, parsing), for the default catalog and for the catalog plus extra conf text. Nothing in Python consumes it yet.
 
 **Architecture:** the core already has the answers (`UnitRegistry::facts`, `simplify`, `dimension_of`, `kind_of`, `is_linear_of`, `alias_of`, from stage 1c). This step adds the two it lacks (`expand` and `factor_between`, the conversion factor between two units written as symbols), a way to build a registry from the catalog plus extra text, and exposes all of it on the PyO3 `UnitRegistry` object so that a system can own one (step 2). Python tests compare the registry's answers with Python's own over the catalog, so the claim "the registry can stand in for the system" is measured before anything depends on it.

@@ -1,8 +1,9 @@
 # Release pipeline: push a tag `wasm-vX.Y.Z` to publish the `physure-wasm`
 # bindings (physure-wasm/) to npm as the `physure` package.
 #
-# physure-wasm is versioned independently from the Rust core, Python wrapper,
-# and Java bindings (see core-release.yml / release.yml / java-release.yml).
+# physure-wasm is released independently of the Rust core, Python wrapper and Java
+# bindings (own tag `wasm-v*`; see core-release.yml / release.yml / java-release.yml),
+# but it has no version of its own: it publishes the workspace version.
 #
 # The tag is made by bump-wasm-release.yml (manual trigger): it brings package.json to the
 # workspace version, commits, tags `wasm-vX.Y.Z` and starts this workflow. Run it after

@@ -2,9 +2,9 @@
 set -e
 
 # phs (PhysureScript CLI) Installer — Linux & macOS
-# Usage: curl -fsSL https://physure.irvintorres.com/install.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.sh | bash
 # Install from a specific branch instead of the latest release:
-#   PHS_BRANCH=main curl -fsSL https://physure.irvintorres.com/install.sh | bash
+#   PHS_BRANCH=main curl -fsSL https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.sh | bash
 
 REPO="Alexisrx96/physure"
 INSTALL_DIR="$HOME/.local/bin"

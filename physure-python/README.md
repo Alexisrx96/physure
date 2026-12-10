@@ -99,9 +99,13 @@ The default is correlated because the alternative is quietly wrong: with indepen
 
 One limit to know: correlation is tracked through arithmetic between quantities, but a unary function (`-x`, `sqrt(x)`), a reduction (`np.mean`) or the indexing of an uncertain array starts a new source today, so `-x + x` is not exactly zero. It is tracked in the [Roadmap](https://github.com/Alexisrx96/physure/blob/main/docs/ROADMAP.md).
 
+### NumPy and units
+
+A quantity never becomes a bare number silently: `float(q)` and `np.asarray(q, dtype=float)` warn (`physure.UnitStrippedWarning`) and give the value in the coherent unit. Take the number on purpose with `q.to('cm').magnitude`. See Best Practices in the [documentation index](https://github.com/Alexisrx96/physure/blob/main/docs/index.md).
+
 ### Batteries included, loaded lazily
 
-Pandas ExtensionArray, pydantic validation, SymPy symbolic quantities, unit-aware `torch.nn` layers, and Arrow IPC serialization each activate only when you use them. Cold import takes a few milliseconds.
+Pandas ExtensionArray, pydantic validation, SymPy symbolic quantities, unit-aware `torch.nn` layers, and Arrow IPC serialization each activate only when you use them. Cold import adds about 15 to 25 ms to the interpreter start.
 
 ## How it compares
 
@@ -112,7 +116,7 @@ Pandas ExtensionArray, pydantic validation, SymPy symbolic quantities, unit-awar
 | Rust-accelerated core | ✅ | — | — | — |
 | `torch.compile` / `jax.jit` compatible | ✅ | — | — | — |
 | Standalone CLI/DSL, no Python required | ✅ | — | — | — |
-| Runtime dependencies | none | none | astropy stack | numpy |
+| Runtime dependencies | none | 4 small pure-Python packages | astropy stack | numpy, sympy, packaging |
 | Ecosystem maturity | new | ✅ mature | ✅ mature | mature |
 
 If you need a battle-tested converter with a decade of integrations, pint and astropy are excellent. physure is for when you also need **uncertainty you can defend** and **units inside compiled ML code**.
@@ -121,13 +125,13 @@ If you need a battle-tested converter with a decade of integrations, pint and as
 
 | Benchmark | Result |
 |---|---|
-| Cold `import physure` (on top of the interpreter start) | ~19 ms |
-| First `Q_(...)` (builds the default unit system) | ~0.2 s |
+| Cold `import physure` (on top of the interpreter start) | ~15 to 25 ms |
+| First `Q_(...)` (builds the default unit system) | ~0.1 s |
 | Unit multiply/divide (Rust core) | ~170 ns |
 | Scalar add with dimension check (Rust core) | ~175 ns |
 | Covariance propagation (sparse blocks) | ~9.5 µs |
 
-Measured on a Windows laptop in use (Intel i5-13420H, Python 3.14, 0.3.0): treat the values as orders of magnitude, and see the page below for the spread and the environment. The `@torch.compile` overhead is not reported here because it could not be measured on that machine.
+Measured on a Windows laptop in use (Intel i5-13420H, Python 3.14; the import and first `Q_(...)` rows re-measured on 0.5.0 on 2026-12-09 with Python 3.12 on a busy machine, the Rust rows on 0.3.0): treat the values as orders of magnitude, and see the page below for the spread and the environment. The `@torch.compile` overhead is not reported here because it could not be measured on that machine.
 
 Full methodology and reproduction steps: [docs/benchmarks.md](https://github.com/Alexisrx96/physure/blob/main/docs/benchmarks.md).
 
@@ -138,6 +142,7 @@ pip install physure            # Rust-compiled wheel, no other dependencies
 pip install "physure[numpy]"   # + NumPy/SciPy/Numba acceleration
 pip install "physure[torch]"   # + PyTorch backend
 pip install "physure[jax]"     # + JAX backend
+pip install "physure[pandas]"  # also [pydantic], [symbolic], [io], [rich]
 pip install "physure[all]"     # everything
 ```
 
@@ -155,10 +160,15 @@ uv run maturin develop --release
 ## Architecture
 
 ```
-physure/                     # Cargo workspace root
+physure/                     # Cargo workspace root (7 crates)
 ├── physure-core/            # 🦀 Pure Rust physics engine — no FFI deps
-│   └── src/                 #    units, quantity, covariance, uncertainty,
-│                            #    symbolic, Arrow serialization
+│   └── src/                 #    units/catalog, quantity, covariance, uncertainty,
+│                            #    chemistry, frozen config, Arrow serialization
+├── physure-script/          # PHS language engine (parser, interpreter, symbolic CAS)
+├── physure-cli/             # the `phs` command
+├── physure-lsp/             # language server
+├── physure-java/            # JVM bindings (Maven Central)
+├── physure-wasm/            # WebAssembly bindings (npm)
 └── physure-python/          # 🐍 PyO3 bindings + Python application layer (this package)
     └── physure/
         ├── domain/          # Quantity, units, dimensions, uncertainty

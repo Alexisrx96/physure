@@ -6,8 +6,8 @@
 //! This is the foundation for the foreign-execution bridge (see
 //! `docs/superpowers/plans/2026-08-27-phs-foreign-bridge.md`): a host language loads a
 //! `PhsModule` to discover what it can call and with what units, then invokes it via
-//! [`PhsModule::invoke`]. Formula composition/pipelines is a later stage built on top of this
-//! and is deliberately not implemented here.
+//! [`PhsModule::invoke`]. Composition (`compose_with`) lives here; multi-step pipelines are
+//! built on top in `pipeline.rs`.
 
 use crate::{PhsInterpreter, PhsValue, Statement};
 use physure_core::error::{PhysureError, PhysureResult};

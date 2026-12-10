@@ -33,7 +33,9 @@ class Uncertainty(ABC, Generic[UncType]):
     """Abstract base class for uncertainty models.
 
     Defines the interface for error propagation strategies.
-    Implementations include Correlated (Covariance) and Uncorrelated.
+    Implementations are `LineageModel` (scalars, provenance tracked by the
+    Rust core; the default), `CovarianceModel` (arrays, correlated through a
+    covariance store) and `VarianceModel` (uncorrelated).
     """
 
     @property
@@ -95,7 +97,8 @@ class Uncertainty(ABC, Generic[UncType]):
     ) -> Uncertainty[UncType] | None:
         """Factory method to create the appropriate uncertainty model.
 
-        Checks global context to select CovarianceModel or VarianceModel.
+        Selects `LineageModel`, `CovarianceModel` or `VarianceModel` from the
+        data and the context (`propagation_mode`, `python_lineage`).
         """
         # JAX structure validation uses object() sentinels
         if type(std_dev) is object:

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commit 169095ca and the commits around it). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Make `physure.backends` and `physure._jit` independent of `Quantity` and the uncertainty models, closing the five `a2a` import exceptions that point from the backends layer up into the model, and remove the two stray `print("DEBUG: ...")` calls. The layering contract from PR A proves it: its exception list shrinks by exactly these imports.
 
 **Architecture:** Four commits, one per mechanism. (1) The two debug prints go. (2) The backends no longer import the model to register its pytrees: a backend *announces* itself on the dispatcher when it loads (`BackendManager.announce("torch")`), and the model *subscribes* with `BackendManager.on_load(...)` and registers its own torch and jax pytrees. (3) `propagate_affine`, which only needs a backend, moves into `physure/backends/affine.py`; its old import path keeps working. (4) `jit`, the only part of `_jit/tracer.py` that builds `Quantity`, moves to `physure/application/jit.py` (services layer); the tracing primitives stay. Design: `docs/superpowers/specs/2026-10-27-a2-layering-contract-design.md`, row "C".

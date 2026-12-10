@@ -1,7 +1,8 @@
 # Track B — Concurrency Design Spec (`rayon` parallelism + `parallel_map`)
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: merge 9c8d566a, PR #59). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date**: 2026-08-12
-**Status**: Approved
 **Subsystem**: `physure-script` (Interpreter, Builtins), `physure-core` (Settings/conf)
 
 ---

@@ -267,7 +267,7 @@ impl RustTranspiler {
     /// diverge by construction. On the first failing check, the message is stashed in a
     /// thread-local string readable via `<name>_last_error()`, mirroring `errno`/`GetLastError`.
     ///
-    /// The body runs inside `std::panic::catch_unwind` (see [`EXPORT_PREAMBLE`]): a comparison the
+    /// The body runs inside `std::panic::catch_unwind` (see `EXPORT_PREAMBLE`): a comparison the
     /// core refuses (different dimensions, a zero without a unit, a level against a plain number)
     /// panics in the generated code, and a panic that leaves an `extern "C"` function aborts the host
     /// process. Caught, it is the shim's failure status instead: `ok: false` with the panic message as

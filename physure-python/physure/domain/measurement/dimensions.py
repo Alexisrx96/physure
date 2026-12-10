@@ -209,37 +209,58 @@ class Dimension(BaseExponentEntity):
 
     @property
     def length(self) -> int:
-        """Exponent of the Length dimension."""
+        """Exponent of the Length dimension.
+
+        An `int`, or a `Fraction` for a fractional power.
+        """
         return self.exponents.get("L", 0)
 
     @property
     def mass(self) -> int:
-        """Exponent of the Mass dimension."""
+        """Exponent of the Mass dimension.
+
+        An `int`, or a `Fraction` for a fractional power.
+        """
         return self.exponents.get("M", 0)
 
     @property
     def time(self) -> int:
-        """Exponent of the Time dimension."""
+        """Exponent of the Time dimension.
+
+        An `int`, or a `Fraction` for a fractional power.
+        """
         return self.exponents.get("T", 0)
 
     @property
     def current(self) -> int:
-        """Exponent of the Electric Current dimension."""
+        """Exponent of the Electric Current dimension.
+
+        An `int`, or a `Fraction` for a fractional power.
+        """
         return self.exponents.get("I", 0)
 
     @property
     def temperature(self) -> int:
-        """Exponent of the Thermodynamic Temperature dimension."""
+        """Exponent of the Thermodynamic Temperature dimension.
+
+        An `int`, or a `Fraction` for a fractional power.
+        """
         return self.exponents.get("O", 0)
 
     @property
     def amount(self) -> int:
-        """Exponent of the Amount of Substance dimension."""
+        """Exponent of the Amount of Substance dimension.
+
+        An `int`, or a `Fraction` for a fractional power.
+        """
         return self.exponents.get("N", 0)
 
     @property
     def luminous(self) -> int:
-        """Exponent of the Luminous Intensity dimension."""
+        """Exponent of the Luminous Intensity dimension.
+
+        An `int`, or a `Fraction` for a fractional power.
+        """
         return self.exponents.get("J", 0)
 
     @property

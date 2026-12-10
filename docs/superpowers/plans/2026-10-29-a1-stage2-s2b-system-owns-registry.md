@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commit 0e99559e; plan fixes after replaying it in 1c18e0c5). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** a `UnitSystem` has a registry of the core built from what the system registers, strictly, and the registry answers what the system answers. The best-effort mirror and the two lookup paths that returned a unit without its scale are deleted.
 
 **Architecture:** a new module writes a unit or a prefix as conf text (`definitions_text.py`). `UnitSystem` gives its registry that text first, so a unit the core cannot take leaves the system as it was, and keeps the texts so that pickling rebuilds the registry. The builder of `create_system` gives the registry the merged `[Prefixes]` and `[Units]` text once and registers in Python only. Differential tests compare the registry with Python system by system.

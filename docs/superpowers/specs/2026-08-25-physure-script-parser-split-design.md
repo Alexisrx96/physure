@@ -1,10 +1,12 @@
 # physure-script: split parser.rs into focused modules
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit 66823d03, `physure-script/src/parser/`). The modularization spec and plan it cites were never committed. Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 Following the `builtins.rs`/`interpreter.rs` split (see
-`docs/superpowers/specs/2026-08-25-physure-script-modularization-design.md` and the plan at
-`docs/superpowers/plans/2026-08-25-physure-script-modularization.md`, both already
+the modularization spec (file never committed) and the
+modularization plan (file never committed), both already
 implemented and merged into this branch), `physure-script/src/parser.rs` is now the largest
 file in the crate at 1683 lines — larger than any single file produced by the earlier split.
 

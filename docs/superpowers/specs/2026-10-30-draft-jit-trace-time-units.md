@@ -1,6 +1,7 @@
 # Draft: units out of the way of `torch.compile` and `physure.jit` (N4)
 
-**Status:** DRAFT, not approved. Source: next step N4 of `2026-10-30-post-a1-inventory.md`.
+> **Status (2026-12-09):** Superseded by `2026-10-30-compile-trace-time-units-design.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## Where things stand
 

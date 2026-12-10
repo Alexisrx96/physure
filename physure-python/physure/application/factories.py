@@ -73,7 +73,20 @@ class SpecializedQuantityFactory:
         symbol: str | None = None,
         dof: float | None = None,
     ) -> Quantity[Any, Any, Any]:
-        """Creates a Quantity with the factory's default unit."""
+        """Creates a Quantity with the factory's default unit.
+
+        Args:
+            value: A number, an array or a `Quantity`.
+            from_unit: The unit `value` is written in. If given, the result is
+                converted to the factory's unit (`Q_["m"](3, "cm")` is
+                `0.03 m`); otherwise `value` is taken to be in that unit.
+            uncertainty: The standard uncertainty, in the unit of `value`.
+            symbol: An optional name for the variable.
+            dof: The degrees of freedom of the standard uncertainty.
+
+        Returns:
+            The `Quantity`, in the factory's unit.
+        """
         system = (
             self._system if self._system is not None else get_active_system()
         )
@@ -148,7 +161,40 @@ class QuantityFactory:
         symbol: str | None = None,
         dof: float | None = None,
     ) -> Quantity[Any, Any, Any]:
-        """Creates a Quantity, parsing strings if necessary."""
+        """Creates a Quantity, parsing strings if necessary.
+
+        Args:
+            value: A number, an array, a `Quantity` or a string. A string with
+                no `unit` is parsed as a quantity (`"3.5 m/s"`); an
+                uncertainty written in the text (`"3.5 ± 0.1 m"`) is not
+                parsed. A `Quantity` is converted to `unit` when one is given.
+            unit: The unit, as a string or a `CompoundUnit`. If omitted the
+                quantity is dimensionless (unless `value` is text or a
+                `Quantity`).
+            uncertainty: The standard uncertainty, a single number or array
+                in the unit of `value`. A `(minus, plus)` pair raises
+                `NotImplementedError` for a scalar.
+            symbol: An optional name for the variable; an active expression
+                tracer registers the quantity under it.
+            dof: The degrees of freedom of the standard uncertainty (see
+                `Quantity.with_dof`).
+
+        Returns:
+            The `Quantity`.
+
+        Raises:
+            NotImplementedError: A scalar given an asymmetric `(minus, plus)`
+                uncertainty.
+
+        Examples:
+            >>> from physure import Q_
+            >>> Q_("3.5 m/s")
+            Quantity(3.5, m/s)
+            >>> print(Q_(3, "m", uncertainty=0.1, dof=5))
+            (3.0 ± 0.1) m
+            >>> Q_["m"](3, "cm")
+            Quantity(0.03, m)
+        """
         system = (
             self._system if self._system is not None else get_active_system()
         )

@@ -1,7 +1,7 @@
 # phs (PhysureScript CLI) Installer for Windows PowerShell
-# Usage: irm https://physure.irvintorres.com/install.ps1 | iex
+# Usage: irm https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.ps1 | iex
 # Install from a specific branch instead of the latest release:
-#   $env:PHS_BRANCH = "main"; irm https://physure.irvintorres.com/install.ps1 | iex
+#   $env:PHS_BRANCH = "main"; irm https://raw.githubusercontent.com/Alexisrx96/physure/main/scripts/install.ps1 | iex
 
 $ErrorActionPreference = 'Stop'
 $Repo = "Alexisrx96/physure"

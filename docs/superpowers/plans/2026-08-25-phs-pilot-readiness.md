@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: PR #62, merge abb9ed2a). The boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Design spec:** `docs/superpowers/specs/2026-08-25-phs-pilot-readiness-design.md` — read it first; this plan implements Sections 1 and 3 of it exactly.
 
 **Goal:** Close two of the three remaining Fase-0 items for the PHS training pilot: prove `physure-lsp` reports accurate diagnostics for this branch's two new error types, and write the PHS-specific tutorial that doesn't exist yet.

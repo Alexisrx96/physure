@@ -1,5 +1,7 @@
 # An unbound name is an error (audit T5)
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commit f113796a, audit T5; CHANGELOG [0.5.0] "A name with no value is an error"). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-17. Branch: `docs/post-release-0.4.0`. Decision of the owner on 2026-11-17: **an error everywhere**.
 
 ## 1. The problem

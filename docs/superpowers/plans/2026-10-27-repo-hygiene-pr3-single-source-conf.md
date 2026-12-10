@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commits 32a4515c and 12dab25c, `_core.default_conf()`), but its steps that regenerate the unit modules were overtaken: A1 step 6c (commit 5f91eae4) deleted the generated unit modules. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Python's default `UnitSystem` is built from the same `physure.conf` the Rust core embeds, so the two can no longer drift, and the stale maturin/Cargo metadata is removed.
 
 **Architecture:** `physure-core` already embeds the catalog (`units::conf::DEFAULT_PHYSURE_CONF`, an `include_str!`). Expose it through one `#[pyfunction] default_conf()`, make `application/startup.py` read that string (with `configparser` interpolation off, because the catalog contains a literal `%`), delete Python's copy, point the two generator scripts at the core file, regenerate the generated modules. Then trim `physure-python/Cargo.toml`. Design: `docs/superpowers/specs/2026-10-27-repo-hygiene-onboarding-design.md`.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.5.0 (evidence: commits 63922bb, a6408c6 and 7487bf4). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** A program can no longer bind a statement word, a literal or a core function of PHS, nor a function of a module it imports, and says so before it runs.
 
 **Architecture:** One module, `physure-script/src/reserved.rs`, holds the tables and the messages. `globals::refuse_binding` (static classes plus the catalog constants) and `globals::refuse_global_bindings` (once per statement, with a lookup of the module functions the program has imported) call it. `unlock_domain` refuses an import that would replace a name the program already holds. Phases 2 (checker, symbolic parser) and 3 (hosts, guide) are separate plans.

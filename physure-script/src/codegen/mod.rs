@@ -164,7 +164,7 @@ fn global_constant_literal(name: &str, fixed: &mut Fixed) -> Result<Option<Expr>
 }
 
 /// Rewrites the `let(name, value, body)` that a `where` clause desugars to by substituting the
-/// value into the body. None of the three targets has a binding form that works in expression
+/// value into the body. None of the targets (rust, python, java, js, ts) has a binding form that works in expression
 /// position, so the call used to be emitted verbatim and the generated file did not compile.
 /// The substitution is exact: PHS expressions are pure and nothing inside a body can rebind a
 /// name, so the only cost is repeating the value when the body uses it more than once.

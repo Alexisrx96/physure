@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commit d59c033a, `DebugHook`; follow-ups in 2026-08-13-track-c-followup-fixes.md). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add a `DebugHook` mechanism to the PHS interpreter, a `phs debug script.phs` CLI
 debugger consuming it, and the `parallel_map` sequential-fallback rule, per
 [docs/superpowers/specs/2026-08-13-track-c-breakpoints-design.md](../specs/2026-08-13-track-c-breakpoints-design.md).

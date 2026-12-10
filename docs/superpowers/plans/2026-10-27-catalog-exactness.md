@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: commits 92604c7a, 75e07fc8 and bfd0ea83). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Make every numeric value of `physure-core/src/units/physure.conf` the exact value of its definition, in one CODATA edition (2022), and give every unit that has several definitions in use (calorie, BTU, acre, gallon, fluid ounce, horsepower, year) one name per definition, with a test that no name can ever mean two units. Diagnosis and numbers: `docs/superpowers/specs/2026-10-27-catalog-numeric-audit.md` (branch `docs/catalog-numeric-audit`).
 
 **Architecture:** Three commits, each leaving the repository green. (1) `[Constants]` is regenerated with `repr` instead of `f"{val:e}"` (which kept 7 significant digits) from CODATA 2022, and the atomic and Planck units of `[Units]` follow. (2) The 15 truncated factors, `franklin` and `debye` become the exact value of their definition. (3) Each ambiguous unit gets one entry per definition under a qualified name (`cal_it`, `btu_th`, `acre_us_survey`, `gallon_imperial`, `hp_metric`, `year_gregorian`, …); the short symbol stays the documented default. The catalog is compiled into the extension (`include_str!`) and read by Python, PHS and the Rust API alike, so there is one place to fix. The Rust unit parser is not touched.

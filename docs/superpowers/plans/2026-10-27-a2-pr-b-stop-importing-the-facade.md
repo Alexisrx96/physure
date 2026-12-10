@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.3.0 (evidence: merge c7e70fde). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Remove nine of the ten imports of the package facade (`from physure import ...`) from inside the package, fixing a latent bug on the way, and keep the tenth as a documented exception. The layering contract from PR A proves it: its exception list shrinks by exactly these imports.
 
 **Architecture:** Two kinds of change, in two commits. (1) `default_system` was imported at module level in three modules and used as a default argument, so the unit system active when physure was first imported was baked in forever and a `use_system(...)` block was silently ignored; the three now resolve `get_current_system()` when the object is created. (2) `Q_` is an instance of `QuantityFactory`; six deferred imports took it from the facade, and now build it from `physure.application.factories`, where it is defined. The one import that stays is `__version__` in `ext/io.py`, recorded as a deliberate exception (see Task 5). Design: `docs/superpowers/specs/2026-10-27-a2-layering-contract-design.md`.

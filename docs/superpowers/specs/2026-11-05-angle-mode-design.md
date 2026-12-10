@@ -1,7 +1,8 @@
 # Angle mode: a conversion reads the radian and the steradian as 1, as in the SI (stage A) — design
 
+> **Status (2026-12-09):** Partly shipped: stage A in 0.4.0 (evidence: commit f26cbc16; CHANGELOG [0.4.0]; `[Settings] angle_mode`). Stages B (`@angles(dimension) { ... }` blocks) and C (reusable sets of decorators) are not built. The "nothing is implemented" note of the original header is obsolete. One gap is open: Python converts Hz to rad/s as the same unit (docs/ROADMAP.md). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-11-05
-**Status:** the maintainer approved the design on 2026-11-05. Nothing is implemented. Spike S1 is done (results under "What the audit found") and S2 is decided by reading the code (under "How the check sees the hertz"); nothing blocks the plan, see "Open before implementation".
 **Base:** local `main` @ `b27d0f8` (21 commits ahead of `origin/main`); branch `feat/angle-mode`.
 **Follows:** finding `F-0001` of `physure-crucible` (`mechanics.rotating-disk-energy`, release blocker, open).
 **Stages:** this is stage **A** of three. **B** (decorated blocks in PHS: `@angles(dimension) { ... }`, chained and nested) and **C** (reusable sets of decorators) get their own specs; A only has to leave the seam they need (see "What A leaves for B and C").

@@ -1,8 +1,9 @@
 # Design Spec: Native AST Code Generator for Physure Core
 
+> **Status (2026-12-09):** Superseded by `2026-07-22-phs-compiler-redesign.md`. The `physure-core/src/codegen` module this spec designs was never built (no commit contains it); the transpilers live in `physure-script/src/codegen/` (added in 0.2.3, commit ffe6e55a). Historical record: the code and CHANGELOG are the source of truth.
+
 - **Author**: Irvin Torres & Antigravity
 - **Date**: 2026-07-22
-- **Status**: Approved
 
 ## 1. Goal
 

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: commit b5cd4cbe). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add `True`/`False` boolean literals and `not`/`and`/`or` logical operators to PHS, and extend `assert` to accept a boolean condition (with an optional message) alongside the existing `assert(Quantity, Quantity)`/`exact_assert(Quantity, Quantity)` forms — across the interpreter and all four transpile targets (Python, Rust, Java, JavaScript/TypeScript).
 
 **Architecture:** `Expr::Bool(bool)` is a new AST literal; `not`/`and`/`or` desugar at parse time into `FunctionCall { name: "op_not"/"op_and"/"op_or", .. }`, exactly like the existing comparison operators (`op_>`, `op_==`, ...). The interpreter special-cases these three names *before* its normal eager argument evaluation, so `and`/`or` short-circuit. Codegen recognizes the same shapes through small shared helpers in `codegen/mod.rs` and maps them onto each target's native `!`/`&&`/`||` (all four are natively short-circuit) and native `if (!cond) throw ...` assertion forms. A single classifier (`is_definitely_bool`) — literal, comparison, logical operator, or a previously-classified identifier — lets codegen decide statically which `assert(...)` overload a call site means, since codegen (unlike the interpreter) has no runtime value to inspect.

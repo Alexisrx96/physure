@@ -1,6 +1,7 @@
 # Draft: a validation surface for agents and language models (N5)
 
-**Status:** DRAFT, not approved. Source: next step N5 of `2026-10-30-post-a1-inventory.md`. It builds on the proposal in `docs/LLM_SLM_SYNTAX_EXPOSURE_SPEC.md`, whose own header says "Architecture Proposal / Next Steps".
+> **Status (2026-12-09):** Superseded by `2026-10-30-agent-validation-surface-design.md`. Historical record: the code and CHANGELOG are the source of truth.
+
 
 ## What exists, and what does not
 

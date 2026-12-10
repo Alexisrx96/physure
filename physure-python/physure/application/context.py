@@ -222,7 +222,8 @@ def using_python_lineage() -> bool:
 #: The uncertainty models a quantity can be built with. "gaussian" describes a
 #: measurement by a single standard deviation; "moments" keeps the first three
 #: moments, so a result quoted as `12.3 +0.5 -0.4` keeps its skew instead of
-#: being averaged into a symmetric one.
+#: being averaged into a symmetric one. Only "gaussian" works today: building
+#: a quantity with an uncertainty under "moments" raises NotImplementedError.
 UNCERTAINTY_MODELS = ("gaussian", "moments")
 
 _uncertainty_model: ContextVar[str] = ContextVar(
@@ -239,6 +240,11 @@ def uncertainty_model(model: str) -> Generator[None]:
     asymmetric measurement be the exception rather than the default: carrying
     three moments through a large dataset costs more than carrying one standard
     deviation, so it is asked for per scope instead of paid for everywhere.
+
+    Only `"gaussian"` works today. `"moments"` is reserved: the context
+    manager accepts it, but building any quantity with an uncertainty inside
+    it raises `NotImplementedError`, because nothing propagates the third
+    moment yet.
 
     Args:
         model: One of `UNCERTAINTY_MODELS`.
@@ -279,7 +285,36 @@ _UNCERTAINTY_MODE: ContextVar[tuple[str, dict[str, Any]]] = ContextVar(
 
 @contextmanager
 def uncertainty_mode(mode: str, **kwargs) -> Generator[None]:
-    """Context manager to swap the uncertainty propagation strategy."""
+    """Context manager to choose how a scalar's uncertainty is evaluated.
+
+    This is not `propagation_mode`, which decides how correlations are
+    handled (and is validated). `uncertainty_mode` sets a separate setting
+    that two places read:
+
+    - The scalar quantity constructor: `"monte_carlo"`, `"unscented"` and
+      `"gaussian"` build the scalar on the Rust core's sampling quantity
+      (`physure._core.Quantity`), so a Monte-Carlo result can shift the
+      central value slightly. The `samples` keyword sets the number of samples;
+      without it the core's `[Settings] monte_carlo_samples` decides.
+    - `physure.jit`: only the default `"python"` mode bakes a kernel; any
+      other mode calls the function as written.
+
+    Any other string, `"python"` included, leaves the quantities as they
+    are. The mode is not validated: an unknown name runs and does nothing.
+    Keywords other than `samples` (such as `backend`) are stored and ignored.
+
+    Args:
+        mode: `"python"` (the default), `"gaussian"`, `"monte_carlo"` or
+            `"unscented"`; matched in lower case.
+        **kwargs: Options of the mode; only `samples` is read.
+
+    Examples:
+        >>> import physure
+        >>> with physure.uncertainty_mode("monte_carlo", samples=2000):
+        ...     q = physure.Q_(1, "m", 0.1)
+        >>> q.unit.to_string()
+        'm'
+    """
     token = _UNCERTAINTY_MODE.set((mode.lower(), kwargs))
     try:
         yield

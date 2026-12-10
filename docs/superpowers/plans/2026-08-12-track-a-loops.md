@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.4 (evidence: PR #57, commit e8d0b248). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Implement `Expr::ForExpr` (vectorized functional loop) and `Statement::While` (imperative convergence loop) across `physure-script`'s AST, grammar, parser, interpreter, and all 4 transpiler backends (Python, JS/TS, Rust, Java), supporting large-scale loop iterations with `Vec::with_capacity` pre-allocation.
 
 **Architecture:** Extend AST with `Expr::ForExpr` and `Statement::While`. Update `phs.pest` rules and `parser.rs` to build AST nodes. In `interpreter.rs`, evaluate `ForExpr` by obtaining length upfront, pre-allocating accumulator memory with `Vec::with_capacity(len)` for scaling to millions of elements, and evaluating `While` by looping up to 10,000 iterations while mutating outer scope bindings. Extend Python, JS, Rust, and Java code generators with corresponding loop constructs and verify with cross-target execution parity tests.

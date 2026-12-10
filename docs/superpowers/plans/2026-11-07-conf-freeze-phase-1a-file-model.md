@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commit 37528095 onward; `physure-core/src/frozen/`). Task 8 replaces the seal described earlier in the file, as its own note says. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** A pure, dependency-free layer in `physure-core` that can build, render, parse, verify, tamper-detect and re-seal a frozen configuration file, exactly as `docs/superpowers/specs/2026-11-07-conf-freeze-design.md` §4–§5.3 specify, without touching the unit registry.
 
 **Architecture:** A new module `physure_core::frozen` with five small files: `sha256` (FIPS 180-4, checked against the NIST vectors), `canonical` (canonical text and the three hash definitions), `model` (the file as data, its strict renderer and parser), `seal` (construction, verification, re-sealing, the history chain) and `time` (an RFC 3339 UTC formatter, so that the model never reads a clock). Everything is deterministic and clock-free; callers pass the time, the engine identity and the actor in.

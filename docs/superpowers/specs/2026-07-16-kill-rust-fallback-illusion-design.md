@@ -1,5 +1,7 @@
 # Kill the fake Rust-fallback illusion in quantity.py
 
+> **Status (2026-12-09):** Shipped in 0.2.0 (evidence: commit 88a5d7c1). `CoreQuantity` stays as the container base of `Quantity`; it is not a fallback. Historical record: the code and CHANGELOG are the source of truth.
+
 ## Context
 
 `physure/domain/measurement/quantity.py` has a try/except that manually does

@@ -262,7 +262,7 @@ impl MomentLineage {
     /// squared in [`Self::variance`] the next time either is read — which is why negating a
     /// value flips the sign of its skew but not of its variance.
     ///
-    /// Routed through [`push_term`] so the no-dead-and-no-non-finite-sensitivity invariant holds
+    /// Routed through `push_term` so the no-dead-and-no-non-finite-sensitivity invariant holds
     /// however the lineage was built, not just for the ones that came out of [`Self::combine`] —
     /// mirrors [`Lineage::scale`]. A non-finite jacobian collapses to [`Self::exact`] rather than
     /// producing `NaN` sensitivities that would poison every later read.
@@ -480,7 +480,7 @@ impl MomentsBackend {
     /// Correct **only for an affine combination** — a sum or a difference, where each operand's
     /// mean really does contribute linearly to the result. A product's first-order mean is
     /// `mean_a · mean_b`, not `Σ aᵢ·meanᵢ`, which is exactly why `propagate_mul`/`propagate_div`
-    /// use [`Self::first_order`] instead of this.
+    /// use `Self::first_order` instead of this.
     ///
     /// All terms must share one shape — the moments themselves add regardless (variance and
     /// third moment do not care which shape produced them), but the `(σ⁻, σ⁺)` read-out would
@@ -503,7 +503,7 @@ impl MomentsBackend {
     /// Applies a single partial derivative, as for a one-argument function: `mean · jacobian`,
     /// with `sources` scaled the same way [`MomentLineage::scale`] scales a lineage. Affine —
     /// correct when the whole value is being multiplied by a constant, which is *not* the same
-    /// as [`Self::powered`]/[`Self::applied`] below, where the mean itself transforms
+    /// as `Self::powered`/`Self::applied` below, where the mean itself transforms
     /// non-linearly and only the spread scales like this.
     pub fn scale(&self, jacobian: f64) -> Self {
         MomentsBackend { mean: self.mean * jacobian, shape: self.shape, sources: self.sources.scale(jacobian) }
@@ -663,7 +663,7 @@ impl UncertaintyBackend for MomentsBackend {
     }
 
     /// `mean' = mean_self · mean_other` (first order, not `combine`'s `Σaμ`); the sensitivities
-    /// are `d(ab)/da = b` and `d(ab)/db = a`. See [`Self::first_order`].
+    /// are `d(ab)/da = b` and `d(ab)/db = a`. See `Self::first_order`.
     fn propagate_mul(&self, other: &dyn UncertaintyBackend) -> PhysureResult<Box<dyn UncertaintyBackend>> {
         let (m1, m2) = (self.mean, other.mean());
         let other_sources = MomentLineage::measured(other.std_dev() * other.std_dev(), 0.0);

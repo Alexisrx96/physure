@@ -10,7 +10,7 @@
 //! (those don't have a stable, useful C representation and aren't supported
 //! across this boundary).
 //!
-//! Plugins can also be hot-reloaded: [`PhsInterpreter::reload_native_ext`]
+//! Plugins can also be hot-reloaded: [`crate::interpreter::PhsInterpreter::reload_native_ext`]
 //! re-scans `ext/` and swaps in any plugin whose file changed, without
 //! restarting the process.
 
@@ -226,7 +226,7 @@ pub struct PluginState {
 /// `wasm32-unknown-unknown` has no dlopen equivalent, so native plugin
 /// loading is simply unavailable there: every lookup reports "no plugin
 /// found" and reload is a no-op. Kept API-identical to the real
-/// [`PluginState`] above so callers (e.g. `interpreter.rs`) need no
+/// [`PluginState`] above so callers (e.g. the interpreter) need no
 /// target-specific code of their own.
 #[cfg(target_arch = "wasm32")]
 #[derive(Default)]

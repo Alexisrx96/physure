@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed outside this repository: it built the separate repository `D:\Projects\physure-crucible` (47 commits on 2026-12-09; finding F-0001 resolved there in commit 75543a3). The absolute paths in the plan are specific to that machine. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Create the private `D:\Projects\physure-crucible` repository and deliver a reproducible black-box release gate that validates PHS and the packaged Rust API with an initial university-mechanics case set.
 
 **Architecture:** Python 3.12 coordinates immutable candidate artifacts, clean subprocesses, per-case scientific references, JSON evidence, and release-gate exit codes. PHS scripts self-check through public language assertions, while isolated Rust consumer binaries emit machine-readable observations from the packaged `physure` crate; neither path imports the Physure workspace.

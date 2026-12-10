@@ -4,6 +4,13 @@
 **Date:** 2026-08-26  
 **Code revision:** `ea37c8c89deaef86e3f335d5011411050cfe7d30`
 
+> **Update of 2026-12-09 (physure 0.5.0).** This report is a snapshot of the revision above, and its tables were
+> not re-audited as a whole. Since then: degrees of freedom, the coverage factor and the expanded uncertainty
+> (Welch-Satterthwaite) were added in 0.4.0; Java `sin`, `cos`, `tan` and `abs` keep the uncertainty; the Monte
+> Carlo seed and sample count became settings; and `ln(0)` is a domain error. The rows, defects and roadmap items
+> that these changes touch were corrected below, each with a command that was run on 0.5.0 on that date. The two
+> defects of section 8 that still reproduce (items 1 and 2) are also listed in the roadmap.
+
 ## 1. Purpose and scope
 
 This report compares Physure's uncertainty handling with:
@@ -36,13 +43,13 @@ Physure correctly implements the core **GUM first-order law of propagation of st
 | Symmetric standard uncertainty | Partially compliant | `x +/- u` is interpreted directly as a Gaussian standard deviation; this is correct only when the user already supplies a standard uncertainty. |
 | First-order linear propagation | Compliant under assumptions | Addition, subtraction, multiplication, division, powers, and differentiable functions use the correct sensitivity coefficients. |
 | Correlation | Partially compliant | Shared sources and independence are represented, but PHS cannot declare an arbitrary covariance or correlation coefficient. |
-| Type A and Type B evaluation | Not implemented | The evaluation method, observations, assigned distribution, instrument resolution, and degrees of freedom are not retained. |
-| Expanded uncertainty | Not implemented | The main flow has no `k`, coverage probability, effective degrees of freedom, or Welch–Satterthwaite calculation. |
+| Type A and Type B evaluation | Partially implemented | Degrees of freedom are declared per measurement (`dof` in PHS, `with_dof` and `dof=` in Python) and combined with Welch–Satterthwaite; a Type A evaluation from observations is `from_samples`. Still missing: assigned Type B distributions (rectangular, triangular), instrument resolution as a source, and a retained record of the evaluation method. |
+| Expanded uncertainty | Partially implemented | `coverage_factor(x, p)` and `expanded(x, p)` give `k` (Student-t at the effective degrees of freedom) and `U` in PHS, Python, Java and WebAssembly. Still missing: an uncertainty budget and a reported coverage interval beyond that value. |
 | Nonlinearity | Partial | Monte Carlo and sigma points exist, but there is no validated automatic method selection or general linearization-adequacy diagnostic. |
 | Input distributions | Not compliant yet | A symmetric scalar input is built from a mean and standard deviation; rectangular, triangular, Student's t, lognormal, Poisson, and other distributions cannot be declared. |
 | Asymmetric uncertainty | Partial core support | The core propagates variance and third moment using dimidiated and Fechner models, but the public PHS/Python workflow remains incomplete. |
-| GUM reporting | Partial | Presentation rounding exists, but the uncertainty budget, measurand definition, method, `k`, coverage, and degrees of freedom are missing. |
-| Cross-language parity | Incomplete | Rust, PHS, Python, WASM, and Java do not preserve all the same capabilities; Java loses uncertainty in some transcendental functions. |
+| GUM reporting | Partial | Presentation rounding exists, and `k`, `U` and the degrees of freedom can be computed (see above), but the uncertainty budget, measurand definition and method are not part of a result. |
+| Cross-language parity | Incomplete | Rust, PHS, Python, WASM, and Java do not preserve all the same capabilities; the Java loss of uncertainty in `sin`, `cos` and `tan` that this report once listed is fixed. |
 
 The recommended project description is therefore:
 
@@ -158,7 +165,7 @@ The backend transforms samples operation by operation, which is conceptually com
 - there is no metrological API for assigning other PDFs to each input;
 - JCGM 101-style convergence criteria, numerical tolerance, and coverage validation are missing;
 - division may produce `NaN` or infinite samples without a structured metrological diagnostic;
-- the result does not contain a reproducible record of seed, trial count, and configuration.
+- the seed and the number of samples are settings (`monte_carlo_seed`, default 0; `monte_carlo_samples`, default 1000) and `phs eval` reports the seed it used, but no record of the configuration is attached to each result.
 
 It should therefore be considered a **useful numerical backend**, not a complete JCGM 101 implementation.
 
@@ -234,23 +241,22 @@ This work complements GUM but does not by itself establish GUM compliance:
 
 ### High priority
 
-1. **Power at zero mean:** [`propagate_pow`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/uncertainty/trait_def.rs) returns zero uncertainty for every base with zero mean and a positive exponent. This is incorrect for exponent `1` and may be misleading when the first-order term vanishes but higher-order dispersion remains.
-2. **Non-finite Jacobian:** [`Lineage::scale`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/uncertainty/lineage.rs) converts non-finite sensitivities into exact provenance. Cases such as `ln(0)` or singular derivatives can report zero uncertainty instead of a domain error.
+1. **Power at zero mean (still present in 0.5.0):** [`propagate_pow`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/uncertainty/trait_def.rs) returns an exact zero for every base with zero mean and a positive exponent. This is incorrect for exponent `1`: `a = 0 +/- 0.1 m; a^1` prints `0.0 m` with no uncertainty, when the result is `a` itself (`0.00 ± 0.10 m`). For exponent `2` the first-order sensitivity is zero at a zero mean, so an exact `0.0` follows the first-order law, but it may be misleading when higher-order dispersion remains.
+2. **Non-finite or zero Jacobian (still present in 0.5.0):** [`Lineage::scale`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/uncertainty/lineage.rs) converts a zero or non-finite sensitivity into exact provenance. `ln(0 +/- 0.1)` is a domain error now, but `b = 0 +/- 0.1; sqrt(b)` prints `0.0` with no uncertainty, and `b^(-1)` prints `inf` with no uncertainty, instead of a domain error.
 3. **Unvalidated domains:** logarithms, fractional powers, tangent near poles, and Monte Carlo division require consistent validation.
-4. **Loss in Java:** `sin`, `cos`, and `tan` in [`physure-java/src/main/java/com/physure/Quantity.java`](https://github.com/Alexisrx96/physure/blob/main/physure-java/src/main/java/com/physure/Quantity.java) discard uncertainty.
 
 ### Medium priority
 
-5. **`abs` at zero:** sensitivity `1` is used even though the function is not differentiable there and the output distribution may be folded and asymmetric.
-6. **Mixed backends:** the information exposed by `UncertaintyBackend` is reduced to mean and standard deviation; a foreign backend cannot observe the full third moment or provenance.
-7. **Nonlinearity without diagnostics:** there is no quantitative indicator of first-order adequacy or automatic comparison with Monte Carlo.
-8. **Monte Carlo reproducibility:** seed, sampling, convergence, and tolerance metadata are missing.
+4. **`abs` at zero:** sensitivity `1` is used even though the function is not differentiable there and the output distribution may be folded and asymmetric.
+5. **Mixed backends:** the information exposed by `UncertaintyBackend` is reduced to mean and standard deviation; a foreign backend cannot observe the full third moment or provenance.
+6. **Nonlinearity without diagnostics:** there is no quantitative indicator of first-order adequacy or automatic comparison with Monte Carlo.
+7. **Monte Carlo reproducibility:** the seed and the sample count are settings (`monte_carlo_seed`, `monte_carlo_samples`) and the seed is reported by `phs eval`; convergence criteria, tolerance, and a record of the configuration attached to each result are missing.
 
 ### Presentation and governance
 
-9. **`+/-` notation:** GUM warns that standard and expanded uncertainty may be confused. Physure should explicitly label `u`, `U`, `k`, and coverage once the metrological model exists.
-10. **Terminology:** sigma, tolerance, standard uncertainty, PDF error, and confidence interval must remain distinct concepts in both syntax and API.
-11. **Historical documentation:** claims of “100% compliant” or automatic method selection should be replaced with verifiable states tied to executable tests.
+8. **`+/-` notation:** GUM warns that standard and expanded uncertainty may be confused. Physure should explicitly label `u`, `U`, `k`, and coverage once the metrological model exists.
+9. **Terminology:** sigma, tolerance, standard uncertainty, PDF error, and confidence interval must remain distinct concepts in both syntax and API.
+10. **Historical documentation:** claims of “100% compliant” or automatic method selection should be replaced with verifiable states tied to executable tests.
 
 ### Rounding of reported values
 
@@ -329,7 +335,7 @@ To produce a defensible result under GUM, Physure must represent at least:
 - Type A or Type B evaluation;
 - assigned distribution and its parameters;
 - derived standard uncertainty;
-- degrees of freedom;
+- degrees of freedom (declarable since 0.4.0);
 - documentary or experimental source;
 - applied correction and its uncertainty;
 - correlations or covariances with other inputs.
@@ -345,8 +351,8 @@ To produce a defensible result under GUM, Physure must represent at least:
 
 ### 9.3 Expanded uncertainty and reporting
 
-- effective degrees of freedom using Welch–Satterthwaite where applicable;
-- coverage factor `k`;
+- effective degrees of freedom using Welch–Satterthwaite where applicable (present since 0.4.0, see section 2);
+- coverage factor `k` (present since 0.4.0);
 - coverage probability;
 - coverage interval, including asymmetric intervals;
 - rounding rules for value and uncertainty;
@@ -361,7 +367,7 @@ The roadmap uses GUM as a **minimum interoperability contract**, not a scientifi
 
 1. Fix powers at zero mean and non-finite sensitivities.
 2. Unify domain errors across Gaussian, Moments, Monte Carlo, and Unscented.
-3. Fix uncertainty loss in Java.
+3. ~~Fix uncertainty loss in Java.~~ Done: Java `sin`, `cos`, `tan` and `abs` delegate to the core and keep the uncertainty and its sources.
 4. Add cross-language parity tests for every operation.
 
 ### Phase 2 — minimum metrological model
@@ -384,7 +390,7 @@ Arithmetic should continue to operate on compact coefficients; metadata lives on
 ### Phase 3 — correlation and coverage
 
 1. API for covariance, correlation, and input matrices.
-2. Welch–Satterthwaite and coverage factors.
+2. Welch–Satterthwaite and coverage factors. Done in 0.4.0 (`dof`, `coverage_factor`, `expanded`).
 3. Distinct `standard` and `expanded` results without ambiguously overloading `+/-`.
 4. Exportable uncertainty budget.
 
@@ -418,7 +424,7 @@ Physure should not claim “GUM compliant” without qualification, nor use that
 | Level | Requirement |
 |---|---|
 | **GUM-LPU compatible** | Correct standard uncertainties, sensitivity coefficients, and covariances under the first-order approximation. |
-| **GUM reporting capable** | Additionally: budget, degrees of freedom, `k`, coverage, rounding, and measurand metadata. |
+| **GUM reporting capable** | Additionally: budget, degrees of freedom, `k`, coverage, rounding, and measurand metadata. (Degrees of freedom, `k` and rounding exist since 0.4.0; the budget and the measurand metadata do not.) |
 | **JCGM 101 validated** | Explicit input distributions, convergent Monte Carlo, and published validation cases. |
 | **JCGM 102 validated** | Verified multiple outputs and output covariance matrix. |
 | **Asymmetric experimental** | Asymmetric moments and families are available without claiming universal coverage. |

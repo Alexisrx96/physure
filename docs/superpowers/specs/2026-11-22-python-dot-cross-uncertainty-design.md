@@ -1,5 +1,7 @@
 # Python `Quantity.dot` and `cross` keep the uncertainty
 
+> **Status (2026-12-09):** Shipped in 0.5.0 (evidence: commit f4639cc7; CHANGELOG [0.5.0]). Historical record: the code and CHANGELOG are the source of truth.
+
 Date: 2026-11-22. Branch: `docs/post-release-0.4.0`. Approved by the owner on 2026-11-22. Spec and plan in one document. Follows `2026-11-21-python-numpy-units-hash-design.md`.
 
 ## 1. Measured (2026-11-22)

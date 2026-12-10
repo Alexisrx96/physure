@@ -313,8 +313,8 @@ class SymbolicRegressor:
     >>> best_fit = regressor.fit()
     >>> best_fit.formula_string
     's = 4.887 * t * t'
-    >>> best_fit.constants["k"].units
-    CompoundUnit(exponents={'m': 1, 's': -2})
+    >>> dict(best_fit.constants["k"].units.exponents)
+    {'m': 1, 's': -2}
     """
 
     def __init__(

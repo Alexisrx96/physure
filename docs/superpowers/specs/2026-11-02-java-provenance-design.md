@@ -1,6 +1,8 @@
 # Java quantities that keep their sources
 
-Date: 2026-11-02. Status: approved by the maintainer ("Do it", 2026-11-02). Branch `feat/java-provenance`.
+> **Status (2026-12-09):** Shipped in 0.4.0 (evidence: commits 84ba38fc and 1fd71ab6; CHANGELOG [0.4.0]). Historical record: the code and CHANGELOG are the source of truth.
+
+Date: 2026-11-02. Branch `feat/java-provenance`.
 
 ## Why
 

@@ -1,4 +1,4 @@
-"""Backend for the Rust-based QuantityInner core."""
+"""Backend for the Rust `physure._core.Quantity` core."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 class CoreBackend(BackendOps):
-    """Backend for the Rust-based QuantityInner core."""
+    """Backend for the Rust `physure._core.Quantity` core."""
 
     def is_array(self, obj: Any) -> bool:
         """Core quantities are scalars, never arrays."""

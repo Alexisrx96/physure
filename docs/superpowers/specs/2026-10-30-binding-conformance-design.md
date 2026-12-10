@@ -1,7 +1,8 @@
 # A conformance contract for the Java and WASM bindings (F3) — design
 
+> **Status (2026-12-09):** Shipped in 0.4.0 (evidence: commit dc69d52a, `.github/workflows/bindings.yml`, which has since run on GitHub). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-10-30
-**Status:** approved by the maintainer on 2026-10-30 (option A, and a path-filtered `bindings.yml`; the two questions of the last section), implemented on `test/binding-conformance`. The CI workflow has **not run on GitHub yet**. Extended the same day (`test/java-lts-matrix`) at the maintainer's request: the Java suite runs on every LTS, 8 to 25.
 **Base:** local `main` @ `9a7eef6`
 **Follows:** the draft `2026-10-30-draft-binding-conformance-java-wasm.md` (finding F3 of `2026-10-30-post-a1-inventory.md`).
 

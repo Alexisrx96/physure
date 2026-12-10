@@ -1,5 +1,7 @@
 # Direct Foreign Execution Bridge & Mathematical Chaining for PHS Repositories
 
+> **Status (2026-12-09):** Partly shipped: the Python and CLI tiers in 0.2.4 (evidence: commits 21c5a52c, c87c150f, b76a1d06 and 29650033: modules, pipelines, `phs pack`, `phs serve`). No direct Java or WebAssembly module loader was found in `physure-java/src` or `physure-wasm/src`. Historical record: the code and CHANGELOG are the source of truth.
+
 ## 1. Executive Summary
 
 This specification defines the architecture and design for the **Direct Foreign Execution Bridge** in Physure. It enables engineering teams to maintain a repository of `.phs` (PhysureScript) files as an **autodeployable Single Source of Truth (SSOT)** for physical equations, models, and computations. 

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Partly executed: shipped in 0.4.0 (evidence: commit 2d480fd7) except M9 (Python's default coverage probability) and M10 (unit display tables), which the owner deferred to Phase 5 (audits/2026-11-14-code-resident-numbers.md, section 8). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Every number that a user would legitimately want to pin, audit or override, and that today lives only in code, becomes catalog data (`physure.conf` keys or sections) that a frozen file copies, seals and governs; what cannot move is listed, with its owner, in a coverage table that is part of the guarantee (spec §9). Nobody may be led to believe something is frozen when it is not.
 
 **Source:** `docs/superpowers/audits/2026-11-14-code-resident-numbers.md` §3 (class A), §8 (the proposed migration set M1-M10), §6 (randomness, environment), §11 (the defects track). **Owner decisions (2026-11-14):** Monte Carlo has a **fixed default seed (0), configurable, with an explicit random opt-in**; **printed text counts as a result**: display rules move into the catalog and a witness fixes printed text; defects were fixed first (done, merged). **Deferred, with the owner's later sign-off, to Phase 5 (bindings): M9 (the Python default `p = 0.95`) and M10 (unit display tables derive from the catalog: `µ` → `u` is a text change)**; the audit says so and the coverage table lists them as not frozen.

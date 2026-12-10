@@ -1,7 +1,8 @@
 # Parsing a unit without copying the catalog — design
 
+> **Status (2026-12-09):** Shipped in 0.4.0 (evidence: commit d89eba4b). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-11-01
-**Status:** approved by the maintainer ("Do it", 2026-11-01), after the maintainer chose "A first, then D" and "same semantics, no copy".
 **Base:** local `main` @ `7786740` (PR #71)
 **Origin:** a ranked list of three bottlenecks from the maintainer. Each was checked against the code and a profile before design; only the first part of the first is built here (see "What was checked").
 

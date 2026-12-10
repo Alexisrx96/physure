@@ -1,10 +1,16 @@
 """Unit-aware terminal calculator speaking PHS.
 
-Three entry modes, in order of precedence:
+Four entry modes, in order of precedence:
 
+- ``python -m physure script.phs`` — run a ``.phs`` file (a single argument,
+  or arguments that join into the path of an existing file).
 - ``python -m physure "500 N / 2 m^2 => kPa"`` — evaluate and exit.
 - ``python -m physure < notes.phs`` — evaluate piped statements.
 - ``python -m physure`` — interactive REPL.
+
+There is no option parsing here: ``python -m physure --help`` and ``--version``
+are evaluated as PHS and fail with a parse error. Options and subcommands
+belong to the ``physure`` console command (``physure --help``).
 
 Also available as the ``physure repl`` CLI subcommand. Syntax is the
 Physure Script (PHS) language, evaluated by the Rust engine in

@@ -1,7 +1,8 @@
 # Specification: Native Rust PHS Engine & Standalone Binary
 
+> **Status (2026-12-09):** Shipped. The files it names have moved: the engine lives in `physure-script/src/` and the binary in `physure-cli/` (decoupling, 0.2.3, commit ffe6e55a). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date**: 2026-07-20  
-**Status**: Implemented  
 
 ## Context
 

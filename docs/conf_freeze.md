@@ -51,18 +51,18 @@ verbatim. A file made by `phs conf freeze` looks like this (the embedded catalog
 #physure-frozen 1
 [Freeze]
 format = 1
-created = 2026-11-13T04:59:07Z
-content_sha256 = a1b2c48e...
-seal_sha256 = b1844aad...
+created = 2026-12-09T23:13:05Z
+content_sha256 = 9cbdf9cd...
+seal_sha256 = ac5fafd9...
 
 [Engine]
-version = 0.3.0
+version = 0.5.0
 commit = unknown
-profile = debug
+profile = release
 target = x86_64-pc-windows-msvc
 features = html-viewer
 rustc = rustc 1.97.1 (8bab26f4f 2026-07-14)
-flags = opt-level=0;debug-assertions=on;panic=unwind;rustflags=e3b0c442...;target-features=50e03b9d...
+flags = opt-level=3;debug-assertions=off;panic=unwind;rustflags=e3b0c442...;target-features=50e03b9d...
 policy = release
 
 [Environment]
@@ -74,7 +74,7 @@ pointer_width = 64
 cpus = 12
 
 [Witness]
-builtin.chem.arrhenius = 3fe7365a4517c8e5:0000000000000000:s^-1
+builtin.chem.arrhenius = 3fcc449f4e7e7426:0000000000000000:s^-1
 builtin.chem.balance_propane_combustion = text=1 C3H8 + 5 O2 -> 3 CO2 + 4 H2O
 ...
 builtin.units.foot_to_metre = 3fd381d7dbf487fd:0000000000000000:m
@@ -82,21 +82,21 @@ builtin.units.foot_to_metre = 3fd381d7dbf487fd:0000000000000000:m
 user.check = sha256:6109c6c0875ac66bf44c0313088b6a1693b0d5fa4efaa2eab87b131db707d575
 
 [History.1]
-time = 2026-11-13T04:59:07Z
+time = 2026-12-09T23:13:05Z
 action = freeze
-engine = 0.3.0+unknown
-engine_sha256 = e0492524...
+engine = 0.5.0+unknown
+engine_sha256 = a9fa3d81...
 policy = release
-pinned = 0.3.0+unknown
+pinned = 0.5.0+unknown
 actor = alice@lab-pc
 reason = initial validation
 old_content_sha256 =
-new_content_sha256 = a1b2c48e...
-diff = embedded 847 lines; overrides 2 lines; witnesses: 63 built-in, 1 user
+new_content_sha256 = 9cbdf9cd...
+diff = embedded 862 lines; overrides 2 lines; witnesses: 63 built-in, 1 user
 prev_entry_sha256 =
-entry_sha256 = 76202900...
+entry_sha256 = f877d0a7...
 
-@@ source 1 origin=embedded sha256=260ff6fc...
+@@ source 1 origin=embedded sha256=bfd9dd2f...
 ...the catalog embedded in the library, as it was read...
 @@ end source 1
 @@ source 2 origin=overrides sha256=619a3b4b...
@@ -108,6 +108,13 @@ x = 2 m
 x / 4 s
 @@ end witness
 ```
+
+The values in this sample (hashes, times, the 862 lines of the embedded catalog, the engine) come from a real
+run of `phs` 0.5.0 on 2026-12-09 on a Windows machine, a release build that names no commit, frozen with
+`--engine-policy release` over a `physure.conf` that sets only the gas constant and one user witness. Yours
+differ: the times, the actor, the environment and every hash that covers them. The actor shows as
+`alice@lab-pc`, not the real one. (Because the overrides set `molar_gas_constant = 8.0`, the recorded
+`builtin.chem.arrhenius` is the value for that R, not for the catalog's.)
 
 * **The sources are kept verbatim, separately and in order**, not merged: source 1 is the catalog the
   library embedded when the file was made; source 2 is **the overrides**, your `physure.conf` at the time of
@@ -171,12 +178,12 @@ setting that is accepted and ignored (section 10.6).
 $ phs conf
 frozen configuration in force (discovery)
 file: /srv/lab/physure.frozen.conf
-seal: b1844aad0461a8b15bae3505155eb2b2c3333c3421bb3fd72625aab8c3326658
-created: 2026-11-13T04:59:07Z
+seal: ac5fafd93dd15af070d4b0da8756c034317d3096238ae322ad23cfd9cb88f66c
+created: 2026-12-09T23:13:05Z
 history: 1 entries
 witnesses: 63 built-in, 1 user recorded
 verification: the seal, the hashes and the chain hold
-engine: matches (policy release, pinned 0.3.0+unknown)
+engine: matches (policy release, pinned 0.5.0+unknown)
 atomic-weight edition: standard-2024
 warning: /srv/lab/physure.conf is ignored: the frozen file is in force; to adopt an edit, change the overrides of the frozen file and run `phs conf seal`
 ```
@@ -205,7 +212,7 @@ $ phs conf show constants.molar_gas_constant --origin
 constants.molar_gas_constant = 8.0 J*mol^-1*K^-1  [overrides]
 ```
 
-Sections that pool several kinds of entry (`units`, `atomic_weights`, `settings`) show the kind after the
+Sections that pool several kinds of entry (`units`, `atomic_weights`, `thermochemistry`, `settings`) show the kind after the
 key, for example `units.m (base_unit) = ...`.
 
 **Unit values include an internal `id`** (a hash computed by the build that runs the command). It is
@@ -230,9 +237,9 @@ before anything is evaluated.
 ```console
 $ phs conf freeze --reason "initial validation" --engine-policy release --witness check.phs
 wrote /srv/lab/physure.frozen.conf
-seal: b1844aad0461a8b15bae3505155eb2b2c3333c3421bb3fd72625aab8c3326658
+seal: ac5fafd93dd15af070d4b0da8756c034317d3096238ae322ad23cfd9cb88f66c
   record this seal outside this directory: `phs conf verify --expect SEAL` checks the file against it
-engine: 0.3.0+unknown (policy release)
+engine: 0.5.0+unknown (policy release)
 witnesses: 63 built-in, 1 user recorded
 ```
 
@@ -267,12 +274,12 @@ file's seal with the one you recorded elsewhere: the comparison holds only when 
 under FILE and compares them bit for bit with what FILE records (section 9.4).
 
 ```console
-$ phs conf verify --expect b1844aad0461a8b15bae3505155eb2b2c3333c3421bb3fd72625aab8c3326658
+$ phs conf verify --expect ac5fafd93dd15af070d4b0da8756c034317d3096238ae322ad23cfd9cb88f66c
 file: /srv/lab/physure.frozen.conf
-seal: b1844aad0461a8b15bae3505155eb2b2c3333c3421bb3fd72625aab8c3326658
+seal: ac5fafd93dd15af070d4b0da8756c034317d3096238ae322ad23cfd9cb88f66c
 ...
 verification: the seal, the hashes and the chain hold
-engine: matches (policy release, pinned 0.3.0+unknown)
+engine: matches (policy release, pinned 0.5.0+unknown)
 atomic-weight edition: standard-2024
 expected seal: matches
 ```
@@ -283,9 +290,9 @@ After a hand edit of the overrides it names what changed:
 $ phs conf verify
 ...
 verification: the file does not verify (modified since the last seal):
-  source 2 (overrides) was modified: expected 619a3b4b..., found fd308bca...
-  the content hash does not match the sources: expected a1b2c48e..., found ab330ed6...
-  the seal does not match the format, creation time, content, engine, witnesses, scripts and history: expected b1844aad..., found 02d800c2...
+  source 2 (overrides) was modified: expected 619a3b4b..., found beebdb76...
+  the content hash does not match the sources: expected 9cbdf9cd..., found 6db77446...
+  the seal does not match the format, creation time, content, engine, witnesses, scripts and history: expected ac5fafd9..., found 0b3aa9cb...
 engine: not checked (the file does not verify)
 catalog: not replayed (the file does not verify)
 ```
@@ -347,7 +354,7 @@ asks for confirmation, writes atomically (a temporary file and a rename) and app
 the history. If there is nothing new it says so, evaluates nothing and writes nothing:
 
 ```console
-$ phs conf update --reason "adopt 0.3.1"
+$ phs conf update --reason "adopt 0.5.1"
 /srv/lab/physure.frozen.conf: nothing to update: the embedded catalog and the engine are this build's, and the built-in witnesses are recorded
 ```
 
@@ -375,7 +382,7 @@ the edit aside, update, then edit again and seal. `seal` shows:
    pinned to another engine is refused (exit 3) before anything is evaluated.
 
 ```console
-$ phs conf seal --reason "add the lab's speed of sound" --accept-witness-changes all --yes
+$ phs conf seal --reason "add the lab's speed of sound" --yes
 seal: /srv/lab/physure.frozen.conf
 summary: overrides edited by hand: 619a3b4b5d3f -> eab825c66f60
 the overrides (source 2) as they will be sealed, canonical:
@@ -390,15 +397,17 @@ what the overrides contribute to the catalog (4): constant +1 -0 ~1; constant_me
     + lab_speed_of_sound = 343 m/s None None
     ~ molar_gas_constant: 8.31446261815324 J*mol^-1*K^-1 None None -> 8.0 J*mol^-1*K^-1 None None
 witnesses: as recorded (63 built-in, 1 user) against evaluated under the file to be written:
-...
+64 matched
+witnesses: every recorded witness matches; they are kept as recorded
 wrote /srv/lab/physure.frozen.conf
-seal: 13a40b21d253887e12bea347e4efc910433c240665b5b058907e9f5a039b8c82
+seal: ae6d82890f8f21665307a6410491cf1e51fa6410ae421995e3318d458c71eb95
   record this seal outside this directory: `phs conf verify --expect SEAL` checks the file against it
-history: overrides edited by hand: 619a3b4b5d3f -> eab825c66f60; witnesses: 3 changed, 0 new, 0 missing; changed: builtin.chem.arrhenius, builtin.chem.clausius_clapeyron_water, builtin.const.molar_gas_constant; old [Witness] sha256 b658378c3ad1
+history: overrides edited by hand: 619a3b4b5d3f -> eab825c66f60
 ```
 
-The `molar_gas_constant` edit changes three witnesses, so this run passed `--accept-witness-changes all`;
-section 9.5 shows the refusal without it.
+The gas constant was already `8.0` when the file was frozen (section 3), so this edit moves no recorded
+witness and `seal` needs no `--accept-witness-changes`. An edit that does move one is refused until you
+accept it: section 9.5 shows the refusal for an edit of `molar_gas_constant` itself.
 
 This is **not** a before/after of your edit: the file keeps only the hash of the overrides it last sealed,
 not their text, so the earlier overrides cannot be shown from the file alone. To see exactly what an edit
@@ -445,10 +454,10 @@ To see the fields, keep a copy of the file before each `update` and compare it w
 ```console
 $ phs conf history
 file: /srv/lab/physure.frozen.conf
-  1  2026-11-13T04:59:07Z  freeze  alice@lab-pc  engine 0.3.0+unknown  policy release  pinned 0.3.0+unknown
+  1  2026-12-09T23:13:05Z  freeze  alice@lab-pc  engine 0.5.0+unknown  policy release  pinned 0.5.0+unknown
      reason: initial validation
-     diff: embedded 847 lines; overrides 2 lines
-  2  2026-11-13T04:59:23Z  seal    alice@lab-pc  engine 0.3.0+unknown  policy release  pinned 0.3.0+unknown
+     diff: embedded 862 lines; overrides 2 lines; witnesses: 63 built-in, 1 user
+  2  2026-12-09T23:13:20Z  seal    alice@lab-pc  engine 0.5.0+unknown  policy release  pinned 0.5.0+unknown
      reason: add the lab's speed of sound
      diff: overrides edited by hand: 619a3b4b5d3f -> eab825c66f60
 ```
@@ -605,7 +614,7 @@ A single `phs` command reads the file in force afresh every time it runs. A proc
    `phs upgrade` ends with `A frozen configuration is in force; review what the new version changes with:
    phs conf diff`. (Under every policy but `record`, a new version of `phs` refuses to evaluate with exit 3 until step 6: the pin no longer matches.)
 5. **Diff**: `phs conf diff` shows what the new version would change (data, engine, environment).
-6. **Update**, if and when your process approves it: `phs conf update --reason "adopt 0.3.1, change CR-77"`.
+6. **Update**, if and when your process approves it: `phs conf update --reason "adopt 0.5.1, change CR-77"`.
    The preview ends with the witnesses evaluated under the updated file: a validated result that would
    change refuses until you review it, keep a copy of the file and pass `--accept-witness-changes`. The
    overrides are kept, the history records the update, and the new seal is printed: record it.
@@ -619,8 +628,12 @@ and with `PHYSURE_REQUIRE_FROZEN=1` that fails closed.
 ## 8. Other bindings, and what comes next
 
 * **Python and Java refuse while a frozen file is in force** until Phase 5 wires them to the same
-  resolution: Python's `UnitSystem` raises `RuntimeError` and Java's catalog calls fail, each naming the
-  file in force. They never silently use the unfrozen catalog.
+  resolution: Java's catalog calls fail, and Python raises `RuntimeError` naming the file in force. With a
+  file of the policy `release` (checked with `PHYSURE_CONF` on 0.5.0) `import physure` succeeds and the
+  error comes at the first `Q_` or `UnitSystem`; with a file of the policy `binary` the engine check fails
+  with its own message ("this is not the engine the configuration was validated with"), already when
+  `physure.domain.measurement.units` is imported (`from physure import Q_` does it). They never silently
+  use the unfrozen catalog.
 * **WebAssembly ignores frozen files**: it has no file system, environment or working directory, so its
   configuration is always the unfrozen one.
 * **Witnesses run in `phs` only**: the bindings do not evaluate them (Phase 5).
@@ -635,8 +648,8 @@ and with `PHYSURE_REQUIRE_FROZEN=1` that fails closed.
 The implementation: the commands are in
 [`physure-cli/src/conf.rs`](https://github.com/Alexisrx96/physure/blob/main/physure-cli/src/conf.rs#L28), and
 everything they decide is in the core, for example
-[`inspect`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/frozen/report.rs#L64) and
-[`compare`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/frozen/report.rs#L300).
+[`inspect`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/frozen/report.rs#L67) and
+[`compare`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/frozen/report.rs#L304).
 
 ## 9. Witnesses
 
@@ -675,7 +688,7 @@ running build lacks is *missing*. Each case is checked in the test suite against
 come from the engine
 ([`physure-core/tests/battery_reference.rs`](https://github.com/Alexisrx96/physure/blob/main/physure-core/tests/battery_reference.rs#L1));
 the cases themselves are in
-[`physure-core/src/frozen/battery/`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/frozen/battery/mod.rs#L81).
+[`physure-core/src/frozen/battery/`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/frozen/battery/mod.rs#L84).
 
 | Area | Ids (each prefixed `builtin.`) | The reference the tests use |
 | --- | --- | --- |
@@ -731,7 +744,7 @@ Each case runs on its own under `catch_unwind`: a panic or a limit is that case'
   definitions-only script has the same canonical result under every configuration and would match forever,
   so `freeze` refuses it too (exit 2, `a witness must produce at least one result`). Nothing is written.
 * **What is recorded is the hash of a canonical result**, the versioned text `phs-witness-1`
-  ([`canonical_witness`](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/report.rs#L115)):
+  ([`canonical_witness`](https://github.com/Alexisrx96/physure/blob/main/physure-script/src/report.rs#L161)):
   `ok true|false`, then one line per result item with its line, name, kind, the bit patterns of its value
   and uncertainty, its unit text and dimension, then the *code* of each error finding (never a message, which
   may be reworded, and never a warning). `user.check = sha256:<the SHA-256 of that text>`.
@@ -754,7 +767,7 @@ $ phs conf verify --run
 file: /srv/lab/physure.frozen.conf
 ...
 verification: the seal, the hashes and the chain hold
-engine: matches (policy release, pinned 0.3.0+unknown)
+engine: matches (policy release, pinned 0.5.0+unknown)
 atomic-weight edition: standard-2024
 witnesses: checked 63 built-in, 1 user, under /srv/lab/physure.frozen.conf
 64 matched
@@ -857,6 +870,9 @@ else in the temporary directory is touched). Then the rule:
   not silently ignored: a warning on stderr and in JSON `warnings` says `the flag names N key(s) but nothing
   changed; it had no effect` (exit 0).
 
+Here the file was frozen with empty overrides (the catalog's `molar_gas_constant`) and the edit sets it to
+`8.0`:
+
 ```console
 $ phs conf seal --reason "lab value of R" --yes
 ...
@@ -871,7 +887,7 @@ DIFFERS builtin.const.molar_gas_constant
   recorded: mean 4020a1013e8990be (8.31446261815324), uncertainty 0000000000000000 (0.0), unit "J*mol^-1*K^-1"
   running:  mean 4020000000000000 (8.0), uncertainty 0000000000000000 (0.0), unit "J*mol^-1*K^-1"
   distance: 177026716242110 ulps
-45 matched
+61 matched
 phs conf: 3 recorded witness(es) differ or are missing under the file to be written and were not accepted: builtin.chem.arrhenius, builtin.chem.clausius_clapeyron_water, builtin.const.molar_gas_constant; nothing written: review the differences above, keep a copy of this file (the only record of the old values) and pass --accept-witness-changes builtin.chem.arrhenius,builtin.chem.clausius_clapeyron_water,builtin.const.molar_gas_constant (or all) to re-record them
 ```
 
@@ -936,7 +952,7 @@ The implementation: the witness values and the comparison are
 the draft, probe and single reseal of `freeze`, `update` and `seal`
 [`physure-core/src/frozen/ops/draft.rs`](https://github.com/Alexisrx96/physure/blob/main/physure-core/src/frozen/ops/draft.rs#L96),
 and the sandboxed evaluation of the commands
-[`physure-cli/src/conf_witness.rs`](https://github.com/Alexisrx96/physure/blob/main/physure-cli/src/conf_witness.rs#L206).
+[`physure-cli/src/conf_witness.rs`](https://github.com/Alexisrx96/physure/blob/main/physure-cli/src/conf_witness.rs#L242).
 
 ## 10. Phase 4: the numbers that lived in code
 

@@ -1,7 +1,8 @@
 # Effective degrees of freedom, coverage factor and expanded uncertainty (Welch–Satterthwaite) — design
 
+> **Status (2026-12-09):** Shipped in 0.4.0 (evidence: commits 702a9fe1 core, e427c31d PHS, ff863947 Python, fdcb0688 WebAssembly). The Java part, left out here, was added in 0.4.0 by commit 1fd71ab6 (see `2026-11-02-java-provenance-design.md`, CHANGELOG [0.4.0]). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date:** 2026-11-01
-**Status:** approved by the maintainer ("Proceed", 2026-11-01) after five decisions (table below). Built in four stages, D1 to D4.
 **Base:** local `main` @ `7786740` (PR #71). Independent of `perf/parse-expression-no-copy`.
 **Origin:** the third item of a ranked list of bottlenecks; the only one of the three that adds a capability. The gap is documented in `docs/scientific_gaps_and_rigor.md` §1.1, `docs/ROADMAP.md` and the GUM compliance note (§2: "Expanded uncertainty: not implemented"; §10, Phases 2 and 3).
 

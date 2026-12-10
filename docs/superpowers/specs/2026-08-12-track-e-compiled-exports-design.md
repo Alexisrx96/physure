@@ -1,7 +1,8 @@
 # Track E — Compiled Export Artifacts Design Spec (`.proto` + `.md` + `.dll`/`.so`)
 
+> **Status (2026-12-09):** Shipped in 0.2.4 (evidence: commit c27c02cb, PR #58). Historical record: the code and CHANGELOG are the source of truth.
+
 **Date**: 2026-08-12
-**Status**: Approved
 **Subsystem**: `physure-script` (grammar, AST, codegen), `physure-cli` (new `export` subcommand)
 
 ---

@@ -1,7 +1,6 @@
 """Ergonomic Python interface for `.phs` modules.
 
-Wraps the raw PyO3 binding `physure._core.PhsModuleCore` (Task 4 of
-`docs/superpowers/plans/2026-08-27-phs-foreign-bridge.md`) so a `.phs` file's functions can
+Wraps the raw PyO3 binding `physure._core.PhsModuleCore` so a `.phs` file's functions can
 be called like ordinary Python functions/methods -- `mod.some_fn(x=..., y=...)` -- using and
 returning real physure `Quantity` objects, not the bare `physure._core.Quantity` the Rust
 FFI boundary itself speaks.
@@ -235,9 +234,8 @@ def load_phs(path: str | Path) -> PhsModuleWrapper:
 def load_dir(path: str | Path) -> dict[str, PhsModuleWrapper]:
     """Loads every top-level `.phs` file in ``path``, keyed by filename stem.
 
-    A thin convenience over calling `load_phs` once per file -- there is no
-    cross-module composition/import graph here (no ``PhsProject``); that is out of scope
-    for this task (see Tasks 6/7 of the foreign-bridge plan).
+    A thin convenience over calling `load_phs` once per file. Each file is loaded on
+    its own: this API does not compose the modules with one another.
 
     Note: the ``"*.phs"`` glob is case-insensitive on Windows/macOS filesystems but
     case-sensitive on typical Linux ones, so a file like ``UPPER.PHS`` may or may not be

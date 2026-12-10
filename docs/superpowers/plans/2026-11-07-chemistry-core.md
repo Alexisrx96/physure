@@ -2,13 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.4.0 (evidence: commit 0daad0c4 onward; `physure-core/src/chemistry`). It is plan 1 of 3: plans 2 (PHS `chem`) and 3 (Python delegates) were never written, see "Chemistry on every surface" in docs/ROADMAP.md. The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Port formula parsing, molar mass, mass↔mole conversion, reaction balancing and the three thermo/kinetics functions from `physure-python/physure/ext/chemistry/` into a new `physure-core/src/chemistry/` module, held to the Python results by a golden file.
 
 **Architecture:** Five small files under `physure-core/src/chemistry/` (`elements`, `formula`, `species`, `reaction`, `thermo`). Exact integer arithmetic (`Rational64`, checked) for balancing; `Quantity` for everything with a unit, so the dimension checks, the uncertainty propagation and the gas constant come from the core. No new dependency. `tests/golden/chemistry_*.tsv`, produced by the Python implementation, freeze what the port must reproduce.
 
 **Tech Stack:** Rust 2021, `num-rational` / `num-traits` (already in `physure-core`), Python (stdlib + the existing `physure` install) for the golden generator only.
 
-**Scope.** This is plan 1 of 3 for Part A of `docs/implementation_plan.md`. It covers A1, A2 and A3 and ends with a green `cargo test -p physure`. Not here, and written after this lands (they need the final core API):
+**Scope.** This is plan 1 of 3 for Part A of `docs/implementation_plan.md` (that file was deleted in commit dfa7e99d on 2026-11-14, when the roadmap became one page, `docs/ROADMAP.md`; every later mention of `implementation_plan.md` in this plan means that deleted file). It covers A1, A2 and A3 and ends with a green `cargo test -p physure`. Not here, and written after this lands (they need the final core API):
 
 - **Plan 2 — PHS `chem` domain (A4):** `domain_members`, `eval_chem_builtin`, `PhsValue::Species/Reaction`, and the `use dot from matrix` panic. The file paths in `implementation_plan.md` for this part are stale (`physure-script/src/builtins.rs` and `interpreter.rs` no longer exist at those paths after the parser split) and must be re-read first.
 - **Plan 3 — Python delegates (A5):** PyO3 bindings in `physure-python/src/lib.rs`, and the Python chemistry package calling `physure._core`. `implementation_plan.md` A5 says to keep the pure-Python implementation as a fallback; that contradicts the project rule (CLAUDE.md "The Rust core comes first", and "Python has no independent implementation"). Plan 3 deletes the Python algorithms instead of keeping them.

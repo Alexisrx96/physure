@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Superseded by commit 72eb5b87 (2026-07-31, in 0.2.4), which deleted the Python PHS: this plan was executed in July 2026 as the Python MKML (`physure/ext/grammar.py`), and PHS is now Rust (`physure-script`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Add Unicode scientific notation to physure's grammar/chemistry parsers — subscript digits in chemical formulas, the `⇌` equilibrium arrow, `×`/`÷` operators, and a `√` prefix operator — each with a keyboard-typable ASCII fallback, per the approved spec at `docs/superpowers/specs/2026-07-11-notation-layer-design.md`.
 
 **Architecture:** Four small, independent additions to existing hand-rolled regex tokenizers (no new files, no new dependencies). A single new helper, `subscript_to_ascii()`, normalizes Unicode subscript digits to ASCII before existing formula/reaction-term regexes run. `×`/`÷` are normalized to `*`/`/` at MKML tokenize time. `√`/`sqrt(...)` is handled as a narrow special case in `_ExprParser._atom()` returning `operand ** 0.5`, which already works correctly on unit-bearing `Quantity` values (verified live: `Q_(9, "m^2") ** 0.5 == 3.0 m`) with zero changes to `CompoundUnit`/`Quantity`.

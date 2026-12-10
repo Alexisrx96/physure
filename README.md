@@ -122,10 +122,10 @@ Where 0.4.x quietly answered a question that had no answer, 0.5.0 raises an erro
 
 - **NumPy no longer strips a unit or an uncertainty in silence.** `np.sum`, `np.dot` and `np.cross` of quantities keep both; asking for plain numbers (`float(q)`, `dtype=float`) warns with `UnitStrippedWarning`.
 - **`==` and `hash` agree**, on the value in the coherent unit: `Q_(1, "km") == Q_(1000, "m")` has one hash.
-- **A temperature knows what it is.** A point (`20 degC`), an interval (`5 delta_degC`) and a plain `K` are kept apart; comparing a point with an interval, or converting one to the other, is an error.
+- **A temperature knows what it is.** A point (`20 degC`), an interval (`5 delta_degC`) and a plain `K` are kept apart; ordering a point against an interval, or converting one to the other, is an error (`==` is simply `False`).
 - **PHS says what it means.** A name with no value is an error, reserved words cannot be rebound, and `max`, `min` and `vector` refuse values of different dimensions.
 
-What to change when upgrading: **[CHANGELOG](CHANGELOG.md#050---2026-12-05)**.
+What to change when upgrading: **[CHANGELOG](CHANGELOG.md#050---2026-12-07)**.
 
 ## How it compares
 
@@ -136,7 +136,7 @@ What to change when upgrading: **[CHANGELOG](CHANGELOG.md#050---2026-12-05)**.
 | Rust-accelerated core | ✅ | — | — | — |
 | `torch.compile` / `jax.jit` compatible | ✅ | — | — | — |
 | Standalone CLI/DSL, no Python required | ✅ ([PHS](physure-cli/README.md)) | — | — | — |
-| Runtime dependencies | none | none | astropy stack | numpy |
+| Runtime dependencies | none | 4 small pure-Python packages | astropy stack | numpy, sympy, packaging |
 | Ecosystem maturity | new | ✅ mature | ✅ mature | mature |
 
 If you need a battle-tested converter with a decade of integrations, pint and astropy are excellent. physure is for when you also need **uncertainty you can defend**, **units inside compiled ML code**, or a way to hand a validated calculation to a dev team without a Python file changing hands.
@@ -145,13 +145,13 @@ If you need a battle-tested converter with a decade of integrations, pint and as
 
 | Benchmark | Result |
 |---|---|
-| Cold `import physure` (on top of the interpreter start) | ~19 ms |
-| First `Q_(...)` (builds the default unit system) | ~0.2 s |
+| Cold `import physure` (on top of the interpreter start) | ~15 to 25 ms |
+| First `Q_(...)` (builds the default unit system) | ~0.1 s |
 | Unit multiply/divide (Rust core) | ~170 ns |
 | Scalar add with dimension check (Rust core) | ~175 ns |
 | Covariance propagation (sparse blocks) | ~9.5 µs |
 
-Measured on a Windows laptop in use (Intel i5-13420H, Python 3.14, 0.3.0): treat the values as orders of magnitude, and see the page below for the spread and the environment. The `@torch.compile` overhead is not reported here because it could not be measured on that machine.
+Measured on a Windows laptop in use (Intel i5-13420H, Python 3.14; the import and first `Q_(...)` rows re-measured on 0.5.0 on 2026-12-09 with Python 3.12 on a busy machine, the Rust rows on 0.3.0): treat the values as orders of magnitude, and see the page below for the spread and the environment. The `@torch.compile` overhead is not reported here because it could not be measured on that machine.
 
 Full methodology and reproduction steps: [docs/benchmarks.md](docs/benchmarks.md).
 

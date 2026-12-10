@@ -4,9 +4,10 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <!-- Version is kept in sync with [workspace.package].version in the repo-root
-       Cargo.toml by hand, mirroring physure-python/physure/__init__.py's
-       __version__ - there is no cross-ecosystem version-sync tooling here. -->
+  <!-- Version is set by .github/workflows/bump-java-release.yml, which rewrites it
+       and tags java-vX.Y.Z; java-release.yml fails when the tag and this value
+       differ. It is kept equal to [workspace.package].version in the repo-root
+       Cargo.toml. -->
   <groupId>io.github.alexisrx96</groupId>
   <artifactId>physure</artifactId>
   <version>0.5.0</version>

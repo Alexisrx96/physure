@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status (2026-12-09):** Executed and shipped in 0.2.3 (evidence: PR #40, commit ffe6e55a; `rich.rs`, `tui.rs` and `web.rs` in `physure-cli/src`). The unchecked boxes below are the plan as written, not open work; the code and CHANGELOG are the source of truth.
+
 **Goal:** Transform `physure-cli` (`phs`) into a visual CLI with three complementary visual presentation modes:
 1. **Rich Terminal Cards (Default)**: High-definition ANSI box-drawing cards, unicode braille plots, and copyable summary blocks.
 2. **Interactive TUI (`phs --tui` / `phs repl`)**: Multi-panel terminal dashboard powered by `ratatui` and `crossterm` with live variable inspection, keyboard navigation, braille plot zoom, and clipboard copy (Text, LaTeX, JSON).
