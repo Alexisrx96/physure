@@ -794,7 +794,7 @@ impl Quantity {
         match (self.unit.log, other.unit.log) {
             (None, None) if self.unit.offset == 0.0 && other.unit.offset == 0.0 => {
                 let r = self.unit.scale / other.unit.scale;
-                r.is_normal().then(|| (a * r, b, other.unit.scale))
+                r.is_normal().then_some((a * r, b, other.unit.scale))
             }
             (Some(la), Some(lb)) => Some(((la.reference / lb.reference) * 10f64.powf(a / la.factor - b / lb.factor), 1.0, f64::INFINITY)),
             _ => None,
