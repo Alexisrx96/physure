@@ -1,0 +1,76 @@
+targets = ["rust", "python", "java", "js", "ts"]
+profiles = ["legacy-script", "static-script", "callable"]
+
+# Runtime expectations do not authorize a rejection during generation.
+
+[[case]]
+id = "velocity"
+source = "inputs/velocity.phs"
+stem = "Velocity"
+parameters = ["speed","time"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "distance"
+source = "inputs/distance.phs"
+stem = "Distance"
+parameters = ["speed","time"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "energy"
+source = "inputs/energy.phs"
+stem = "Energy"
+parameters = ["mass","speed"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "reuse"
+source = "inputs/reuse.phs"
+stem = "Reuse"
+parameters = ["left"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "independent"
+source = "inputs/independent.phs"
+stem = "Independent"
+parameters = ["left","right"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "compatible"
+source = "inputs/compatible.phs"
+stem = "Compatible"
+parameters = ["left","right"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "mismatch"
+source = "inputs/mismatch.phs"
+stem = "Mismatch"
+parameters = ["left","right"]
+stage = "runtime"
+outcome = "unit_mismatch"
+
+[[case]]
+id = "assertion"
+source = "inputs/assertion.phs"
+stem = "Assertion"
+parameters = ["distance"]
+stage = "runtime"
+outcome = "assertion_failed"
+
+[[case]]
+id = "syntax"
+source = "inputs/syntax.phs"
+stem = "Syntax"
+parameters = []
+stage = "parse"
+outcome = "syntax"

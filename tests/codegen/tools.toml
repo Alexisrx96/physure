@@ -1,0 +1,5 @@
+# Baseline capture toolchain. Build the workspace with cargo build --locked.
+python = "3.12.10"
+cargo = "1.97.1"
+rustc = "1.97.1"
+phs = "0.5.0"
