@@ -742,6 +742,10 @@ impl Quantity {
         if !self.unit.same_dimensions(&other.unit) {
             return false;
         }
+        if let Some((a, b, scale)) = self.range_safe_pair(other) {
+            // the absolute floor is in canonical units; here the operands are in `other`'s (a level has no absolute floor)
+            return a == b || (a.is_finite() && b.is_finite() && (a - b).abs() <= (abs_tol / scale).max(rel_tol * a.abs().max(b.abs())));
+        }
         let self_mag = self.canonical_magnitude();
         let other_mag = other.canonical_magnitude();
         let diff = (self_mag - other_mag).abs();
@@ -769,7 +773,32 @@ impl Quantity {
         if let Some(message) = self.incomparability(other) {
             return Err(message);
         }
-        Ok((self.canonical_magnitude(), other.canonical_magnitude()))
+        Ok(self.range_safe_pair(other).map(|(a, b, _)| (a, b)).unwrap_or_else(|| (self.canonical_magnitude(), other.canonical_magnitude())))
+    }
+
+    /// The two operands of a comparison with the same ratio as their canonical magnitudes, for when those cannot be
+    /// formed: `1e307 km` is `inf` in metres and `1e-310 fm` is `0`, so distinct values would compare equal (the
+    /// crucible's `compare-large-*`, `assert-distinct-*`). The first is scaled into the second's unit (a level into
+    /// the ratio of the two levels, the second then being 1), where nothing overflows unless the two really are that
+    /// far apart. Also the scale that unit stands for, to bring an absolute tolerance along (infinite for a level, which
+    /// has none). `None` when the canonical magnitudes are intact, so every ordinary comparison is unchanged.
+    fn range_safe_pair(&self, other: &Quantity) -> Option<(f64, f64, f64)> {
+        let intact = |q: &Quantity| {
+            let c = q.canonical_magnitude();
+            c.is_normal() || (c == 0.0 && q.unit.log.is_none() && q.value.mean() == 0.0)
+        };
+        if intact(self) && intact(other) {
+            return None;
+        }
+        let (a, b) = (self.value.mean(), other.value.mean());
+        match (self.unit.log, other.unit.log) {
+            (None, None) if self.unit.offset == 0.0 && other.unit.offset == 0.0 => {
+                let r = self.unit.scale / other.unit.scale;
+                r.is_normal().then_some((a * r, b, other.unit.scale))
+            }
+            (Some(la), Some(lb)) => Some(((la.reference / lb.reference) * 10f64.powf(a / la.factor - b / lb.factor), 1.0, f64::INFINITY)),
+            _ => None,
+        }
     }
 
     /// Why `self` and `other` have no comparison ([`Quantity::comparable_magnitudes`]), `None` when they have one.
