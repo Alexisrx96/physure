@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A comparison of values whose canonical magnitude does not fit a binary64 answered for the wrong numbers** (commit `c83880d8`; crucible finding F-0002). `==`, `!=`, `<`, `>=`, `assert(a, b)` and `approx_eq` compared each value times its unit scale, so `1e307 km` was `inf` metres and `1e-310 fm` was `0`: `1e307 km < 2e307 km` was `false`, `1e-310 fm == 2e-310 fm` was `true`, `assert` accepted both, and `approx_eq(x, x)` was `false` for `1e307 km`. A level did the same beyond about 3080 dB (`3200 dB < 3300 dB` was `false`). When a canonical magnitude is not intact, one operand is now scaled into the other's unit, and two levels compare through the ratio between them; every other comparison takes the path it took before. All 22 saved cases of the crucible pass (0 of 22 before).
+
 ## [0.5.0] - 2026-12-07
 
 **Tags:** `v0.5.0`, `core-v0.5.0`, `java-v0.5.0`, `wasm-v0.5.0`

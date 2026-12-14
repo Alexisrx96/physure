@@ -279,6 +279,18 @@ The details, with the commits, are in the 0.5.0 section of the [changelog](https
 - [x] Python NumPy interop: a list of quantities is an object array of them (`np.mean([T, T])` kept no unit), and `hash` agrees with `==` through the core's `exact_conversion` (spec `2026-11-21-python-numpy-units-hash-design.md`).
 - [x] The ones that failed loudly or only read badly: T1, T4, T5, T8, T9, T11, T18, T20 and T21 are all fixed or done (for T11, `limit` decides the same whatever unit the point is written in, confirms an infinity by finer sampling and scales its first step to a small point; features narrower than about 1e-3 of the coherent unit are refused, and a bounded function narrower than 1e-12 of it can still read as an infinity; T8 was measured and closed with no code change, see `docs/superpowers/audits/2026-11-17-t8-noisy-jacobians.md`: when measured (2026-11-17) the Python suite passed with 1762 tests (it collects 2096 on 2026-12-09), the Java suite with 226 on JDK 21 and the WebAssembly suite with 93 under Node 24; CI covers the other JDKs and platforms). T16 stays an error by decision of 2026-11-17: a sigma bound is written after a literal target (a variable may carry its own uncertainty, which makes 'exact target' ambiguous). The full list, with reproductions, is in section 11.2 of the audit.
 
+#### Crucible findings
+
+The 2026-12-09 run of the external validator (`physure-crucible`) saved 60 failing consumers against 0.5.0: 44
+conformance and 16 experimental, in about six root-cause families. One family per patch release, each closed by
+the crucible's gate passing its cases on the published build.
+
+- [x] Comparison, `assert` and `approx_eq` collapse values whose canonical magnitude is out of range: `1e307 km < 2e307 km` was `false`, `1e-310 fm == 2e-310 fm` was `true` (finding F-0002, 22 cases; 0.5.1).
+- [ ] Uncertainty range loss: the standard uncertainty of `1e-200`-scale or `1e200`-scale quantities is `0` or `inf`, and independent ratios understate it by about 29% (cases `mechanics.uncertainty-*`, `squared-uncertainty-*`, `scaled-*`, `independent-ratio-*`, `shared-ratio-extreme`). Done when those cases pass.
+- [ ] A unit string with a zero rational denominator (`m^(1/0)`) and a dimension exponent that overflows (`num-rational`) panic where they should be errors (6 cases `mechanics.unit-parser-*`, `dimension-exponent-*`). Done when they are errors.
+- [ ] `0 m^-1`-style powers (`0^-1`, `0^-0.5`) answer an infinite quantity where a domain error is expected, and the sum of two levels goes through linear ratios: `3200 dB + 3200 dB` is `inf`, `-4000 dB + -4000 dB` is a domain error, and a subnormal case is off in the fifth digit (`mechanics.zero-negative-*`, `waves.decibel-sum-*`). Done when they raise or answer to the level's own precision.
+- [ ] Experimental, non-blocking: `Hz^2/Hz` becomes `rad/s`, trigonometry of whole turns loses accuracy (`waves.*-whole-turns-*`), and kinetic energy and a vector norm overflow in an order of operations that does not (16 cases). Each needs a decision first.
+
 ---
 
 ## Next
@@ -443,7 +455,7 @@ Parked on purpose. They stay in the sub-roadmaps as designs.
   [design](https://github.com/Alexisrx96/physure/blob/main/docs/superpowers/specs/2026-11-07-conf-freeze-design.md)).
 - Frozen atomic-weight editions (CIAAW 2024) ([guide](atomic_weights.md)).
 - An independent external validator exists as the separate repository `physure-crucible` (local, with
-  no remote; 47 commits). Its finding F-0001 (radians remain dimensionful) is resolved
+  no remote). Its finding F-0001 (radians remain dimensionful) is resolved; F-0002 (comparison collapses out-of-range magnitudes) is fixed on `fix/compare-range-loss` and open until it ships
   ([design](https://github.com/Alexisrx96/physure/blob/main/docs/superpowers/specs/2026-10-30-external-scientific-validator-design.md)).
 - The audit of numbers that live in code, and the fixes for the defects it found.
 
