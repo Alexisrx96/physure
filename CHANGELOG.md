@@ -9,9 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-14
+
+**Tags:** `v0.5.1`, `core-v0.5.1`, `java-v0.5.1`, `wasm-v0.5.1`
+
+**Upgrading from 0.5.0.** A comparison whose operands are so large or so small that their base-unit magnitude does not fit a binary64 now answers for the numbers it was given, where 0.5.0 treated distinct values as equal (see Fixed). Nothing else changes: the rest of the release is documentation and comments.
+
 ### Fixed
 
 - **A comparison of values whose canonical magnitude does not fit a binary64 answered for the wrong numbers** (commit `c83880d8`; crucible finding F-0002). `==`, `!=`, `<`, `>=`, `assert(a, b)` and `approx_eq` compared each value times its unit scale, so `1e307 km` was `inf` metres and `1e-310 fm` was `0`: `1e307 km < 2e307 km` was `false`, `1e-310 fm == 2e-310 fm` was `true`, `assert` accepted both, and `approx_eq(x, x)` was `false` for `1e307 km`. A level did the same beyond about 3080 dB (`3200 dB < 3300 dB` was `false`). When a canonical magnitude is not intact, one operand is now scaled into the other's unit, and two levels compare through the ratio between them; every other comparison takes the path it took before. All 22 saved cases of the crucible pass (0 of 22 before).
+
+### Changed
+
+- **Documentation and comments checked against 0.5.0** (pull requests #75 and #76). The README and the package READMEs, the install and contributor guides, `structure.md`, the specs and plans (each with a status line), the roadmap, the GUM, freeze and benchmark pages, the PHS guide and tutorials, Python docstrings and Rust doc comments, workflow headers and script usage text now say what the code does. No behaviour changes: the only source edits are comments, docstrings and usage text.
 
 ## [0.5.0] - 2026-12-07
 
