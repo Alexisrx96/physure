@@ -1,0 +1,54 @@
+# Scientific observations are unrounded. The separate script lines are display text.
+[velocity]
+answers = [
+  {value="2160", uncertainty="0", unit="km·s/h"},
+  {value="1080", uncertainty="0", unit="km·s/h"},
+]
+# Outside Python the display simplifies 2160 km·s/h to 600 m.
+lines = ["speed: 72.0 km/h", "time: 30.0 s", "result: 600.0 m"]
+python_lines = ["speed: 72.0 km/h", "time: 30.0 s", "result: 2160.0 km·s/h"]
+
+[distance]
+answers = [
+  {value="600", uncertainty="0", unit="m"},
+  {value="300", uncertainty="0", unit="m"},
+]
+lines = ["speed: 72.0 km/h", "time: 30.0 s", "result: 600.0 m"]
+
+[energy]
+answers = [
+  {value="9", uncertainty="1.2816005617976298", unit="J"},
+  {value="18", uncertainty="2.441823089414956", unit="J"},
+]
+# The Python unit API expands J even after explicit conversion to joules.
+python_aliases = { "kg·m²/s²" = "J" }
+lines = ["mass: 2.00 ± 0.10 kg", "speed: 3.0 ± 0.2 m/s", "result: 9.0 ± 1.3 J"]
+java_lines = ["mass: 2.0 +/- 0.1 kg", "speed: 3.0 +/- 0.2 m/s", "result: 9.0 +/- 1.2816005617976298 J"]
+python_lines = ["mass: (2.0 ± 0.1) kg", "speed: (3.0 ± 0.2) m/s", "result: (9.0 ± 1.2816005617976298) J"]
+
+[reuse]
+answers = [{value="0", uncertainty="0", unit="m"}]
+lines = ["left: 10.0 ± 0.5 m", "result: 0.0 m"]
+java_lines = ["left: 10.0 +/- 0.5 m", "result: 0.0 m"]
+python_lines = ["left: (10.0 ± 0.5) m", "result: 0.0 m"]
+
+[independent]
+answers = [
+  {value="0", uncertainty="0.707106781186547524400844362104849", unit="m"},
+  {value="0", uncertainty="0", unit="m"},
+]
+lines = ["left: 10.0 ± 0.5 m", "right: 10.0 ± 0.5 m", "result: 0.0 ± 0.7 m"]
+java_lines = ["left: 10.0 +/- 0.5 m", "right: 10.0 +/- 0.5 m", "result: 0.0 +/- 0.7071067811865476 m"]
+python_lines = ["left: (10.0 ± 0.5) m", "right: (10.0 ± 0.5) m", "result: (0.0 ± 0.7071067811865476) m"]
+
+[compatible]
+answers = [{value="2", uncertainty="0", unit="P"}, {error="unit_mismatch"}]
+lines = ["left: 1.0 P", "right: 1.0 P", "result: 2.0 P"]
+
+[mismatch]
+answers = [{error="unit_mismatch"}, {value="2", uncertainty="0", unit="P"}]
+lines = ["left: 1.0 P", "right: 1.0 St"]
+
+[assertion]
+answers = [{error="assertion_failed"}, {value="3", uncertainty="0", unit="m"}]
+lines = ["distance: 1.0 m"]

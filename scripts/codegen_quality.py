@@ -6,20 +6,28 @@ From the repository root, using a fresh output directory per invocation:
   python scripts/codegen_quality.py check --bundle target/quality/python --stage source
 
 Java source checks also require --java-jar and --java-tools (see tests/codegen/java).
-Other targets and runtime checks verify capture integrity only.
+Runtime checks require --artifacts PATH to the reviewed package manifest.
+See tests/codegen/consumers/README.md for the build and evidence contract.
 """
 
 import argparse
 import hashlib
 import json
+import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
-import tomllib
+import time
+import zipfile
 from dataclasses import dataclass
+from decimal import Decimal, DecimalException, localcontext
 from pathlib import Path
+
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "tests" / "codegen"
@@ -36,6 +44,7 @@ class Case:
     source: str
     stem: str
     parameters: list[str]
+    variants: list[list]
     stage: str
     outcome: str
 
@@ -62,7 +71,14 @@ def digest(data: bytes) -> str:
 
 
 def policy_hash() -> str:
-    return digest(MANIFEST.read_bytes() + b"\0" + TOOLS.read_bytes())
+    files = [MANIFEST, TOOLS, EXPECTED, *sorted(CONSUMERS.glob("*/*"))]
+    return digest(
+        b"\0".join(
+            f.relative_to(POLICY).as_posix().encode() + b"\0" + f.read_bytes()
+            for f in files
+            if f.is_file()
+        )
+    )
 
 
 def syntax_diagnostic(error: str) -> bool:
@@ -339,12 +355,620 @@ def java_source(sources: list[Path], jar: Path, directory: Path) -> dict:
     }
 
 
-def check(
-    bundle: Path,
-    stage: str,
-    java_jar: Path | None = None,
-    java_tools_dir: Path | None = None,
-) -> None:
+EXPECTED = POLICY / "expected.toml"
+CONSUMERS = POLICY / "consumers"
+GUARD = "PHS_CODEGEN_GUARD"
+TRAP = "interpreter entry forbidden:"
+FORMATS = {
+    "python": ".whl",
+    "rust": ".crate",
+    "java": ".jar",
+    "js": ".tgz",
+    "ts": ".tgz",
+}
+
+
+def number(text):
+    if not isinstance(text, str) or not re.fullmatch(
+        r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", text
+    ):
+        raise ValueError("expected a finite decimal string")
+    value = Decimal(text)
+    if not value.is_finite() or abs(value.adjusted()) > 1000:
+        raise ValueError("invalid quantity")
+    return value
+
+
+def judge(stage, observations, answers, aliases=None):
+    """Only consumer observations can satisfy an operation-level expectation."""
+    result = {
+        "status": "failed",
+        "observations": observations,
+        "expected": answers,
+        "deltas": [],
+    }
+    if (
+        stage != "runtime"
+        or not isinstance(observations, list)
+        or len(observations) != len(answers)
+        or not answers
+    ):
+        result["reason"] = "wrong stage or observation count"
+        return result
+    gap = False
+    for observed, expected in zip(observations, answers, strict=True):
+        if not isinstance(observed, dict):
+            return result
+        if "error" in expected:
+            if set(observed) == {"gap"} and observed["gap"]:
+                gap = True
+            elif observed != expected:
+                return result
+            continue
+        if set(observed) != {"value", "unit", "uncertainty"}:
+            return result
+        unit = observed["unit"]
+        if (
+            not isinstance(unit, str)
+            or (aliases or {}).get(unit, unit) != expected["unit"]
+        ):
+            return result
+        delta = {}
+        result["deltas"].append(delta)
+        with localcontext() as ctx:
+            ctx.prec = 64
+            for field in ("value", "uncertainty"):
+                try:
+                    actual = number(observed[field])
+                except (ValueError, DecimalException):
+                    return result
+                reference = number(expected[field])
+                difference = abs(actual - reference)
+                delta[field] = str(difference)
+                if field == "uncertainty" and (
+                    actual < 0 or (reference == 0 and actual != 0)
+                ):
+                    return result
+                if difference > max(
+                    Decimal("1e-12"), Decimal("1e-12") * abs(reference)
+                ):
+                    return result
+    result["status"] = "blocked" if gap else "passed"
+    return result
+
+
+def disposition(public, guarded, control):
+    if guarded is not None and guarded.get("guard_hit"):
+        independence = "failed"
+    elif guarded is None or control is None:
+        independence = "blocked"
+    elif not control or any(
+        public.get(key) != guarded.get(key)
+        for key in ("status", "observations", "transcript", "stage")
+    ):
+        independence = "failed"
+    elif public["status"] != "passed":
+        independence = "blocked"
+    else:
+        independence = "passed"
+    statuses = (public["status"], independence)
+    return independence, (
+        "failed"
+        if "failed" in statuses
+        else "blocked"
+        if "blocked" in statuses
+        else "passed"
+    )
+
+
+def wheel_files(path):
+    """Hash the importable files separately from wheel packaging metadata."""
+    with zipfile.ZipFile(path) as wheel:
+        return {
+            name: digest(wheel.read(name))
+            for name in wheel.namelist()
+            if not name.endswith("/") and ".dist-info/" not in name
+        }
+
+
+def verify_guard(manifest, public, guard, distribution, instrumented):
+    if guard["build"] != public["build"] or guard["sha256"] == public["sha256"]:
+        raise ValueError("unmatched instrumented build identity")
+    diff = guard["instrumentation"]
+    patch = (manifest.parent / diff["file"]).read_bytes()
+    policy = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
+    if (
+        digest(patch) != diff["sha256"]
+        or diff["sha256"] != policy["python_guard_sha256"]
+    ):
+        raise ValueError("unreviewed instrumentation digest")
+    recipe = public["recipe"]
+    if (
+        public["build"]["target"] != "python"
+        or recipe[-2:] != ["--features", "pyo3/extension-module"]
+        or guard["recipe"]
+        != recipe[:-1] + ["pyo3/extension-module,physure-script/codegen-guard"]
+    ):
+        raise ValueError("unreviewed instrumentation recipe")
+    original, paired = wheel_files(distribution), wheel_files(instrumented)
+    changed = [name for name in original if original[name] != paired.get(name)]
+    if (
+        original.keys() != paired.keys()
+        or len(changed) != 1
+        or not (
+            changed[0].startswith("physure/_core.")
+            and changed[0].endswith((".so", ".pyd"))
+        )
+    ):
+        raise ValueError("expected only the instrumented native extension to change")
+
+
+def runtime_packages(manifest, identity):
+    """The reviewed manifest pins the distribution and optional companion build."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    public = data["distribution"]
+    target = identity["target"]
+
+    def checked(row):
+        build = row["build"]
+        if (
+            build["revision"] != identity["revision"]
+            or build["target"] != target
+            or build["lock_sha256"] != identity["package_hashes"]["Cargo.lock"]
+            or not all(
+                build.get(k)
+                for k in ("configuration_sha256", "toolchain", "profile", "platform")
+            )
+            or not re.fullmatch("[0-9a-f]{64}", build["configuration_sha256"])
+            or not isinstance(row["recipe"], list)
+            or not row["recipe"]
+        ):
+            raise ValueError("package build identity mismatch")
+        path = (manifest.parent / row["file"]).resolve(strict=True)
+        if path.suffix != FORMATS[target] or digest(path.read_bytes()) != row["sha256"]:
+            raise ValueError("package digest or format mismatch")
+        config = {
+            "python": "physure-python/pyproject.toml",
+            "rust": "physure-core/Cargo.toml",
+            "java": "physure-java/pom.xml",
+            "js": "physure-wasm/package.json",
+            "ts": "physure-wasm/package.json",
+        }[target]
+        if digest((ROOT / config).read_bytes()) != build["configuration_sha256"]:
+            raise ValueError("package configuration mismatch")
+        return path
+
+    distribution = checked(public)
+    if (guard := data.get("instrumented")) is not None:
+        try:
+            verify_guard(manifest, public, guard, distribution, checked(guard))
+        except (KeyError, OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+            # Keep distribution evidence, but never execute an unverifiable companion.
+            return {"distribution": public, "guard_error": str(exc)}
+    return data
+
+
+class StageFailure(Exception):
+    def __init__(self, stage, reason):
+        self.stage = stage
+        super().__init__(reason)
+
+
+def launch(history, stage, args, work, *, inputs=None, guarded=False, allow_exit=False):
+    """Keep the consumer away from the checkout, inherited packages and phs."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith(
+            ("PYTHON", "PHYSURE", "PHS_", "NODE_", "JAVA_TOOL", "CLASSPATH")
+        )
+    }
+    if guarded:
+        env[GUARD] = "1"
+    if stage in ("runtime", "control"):
+        env["PATH"] = os.pathsep.join(
+            folder
+            for folder in env.get("PATH", "").split(os.pathsep)
+            if folder and not shutil.which("phs", path=folder)
+        )
+    command = list(map(str, args))
+    record = {"stage": stage, "command": command, "guard": guarded}
+    history.append(record)
+    start = time.monotonic()
+    try:
+        result = subprocess.run(
+            command,
+            cwd=work,
+            env=env,
+            timeout=240 if stage == "compile" else 40,
+            input=inputs or b"",
+            capture_output=True,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise StageFailure(stage, str(exc)) from exc
+    finally:
+        record["elapsed_ms"] = round((time.monotonic() - start) * 1000)
+    record["exit"] = result.returncode
+    for field in ("stdout", "stderr"):
+        raw = getattr(result, field)
+        record[field] = raw.decode("utf-8", errors="replace")[-8192:]
+        record[field + "_truncated"] = len(raw) > 8192
+    if result.returncode and not allow_exit:
+        raise StageFailure(stage, f"{command[0]} exited {result.returncode}")
+    return record
+
+
+def unpack(archive, dest, prefix):
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            if member.isdir():
+                continue
+            if not member.isfile() or not member.name.startswith(prefix + "/"):
+                raise ValueError("unexpected package member")
+            member.name = member.name[len(prefix) + 1 :]
+            tar.extract(member, dest, filter="data")
+
+
+def prepare(target, package, work, history):
+    for path in (CONSUMERS / target).iterdir():
+        if path.is_file():
+            shutil.copyfile(path, work / path.name)
+    if target == "python":
+        launch(
+            history,
+            "install",
+            [
+                sys.executable,
+                "-I",
+                "-m",
+                "pip",
+                "install",
+                "--no-index",
+                "--no-deps",
+                "--no-compile",
+                "--target",
+                "site",
+                package,
+            ],
+            work,
+        )
+        for name, expected in wheel_files(package).items():
+            if digest((work / "site" / name).read_bytes()) != expected:
+                raise StageFailure(
+                    "install", f"installed file differs from wheel: {name}"
+                )
+        if not (work / "site/physure/__init__.py").is_file():
+            raise StageFailure("install", "missing physure package")
+    elif target == "java":
+        shutil.copyfile(package, work / "physure.jar")
+        launch(
+            history,
+            "compile",
+            ["javac", "--release", "8", "-cp", "physure.jar", "Consumer.java"],
+            work,
+        )
+    elif target in ("js", "ts"):
+        folder = work / "node_modules/physure"
+        unpack(package, folder, "package")
+        meta = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+        exports = meta["exports"]["."]
+        if meta["name"] != "physure" or not all(
+            (folder / exports[key]).is_file() for key in ("node", "types")
+        ):
+            raise StageFailure("install", "missing packed Node or declaration exports")
+    elif target == "rust":
+        unpack(package, work / "package", package.stem)
+        (work / "src/bin").mkdir(parents=True)
+        shutil.copyfile(work / "package/Cargo.lock", work / "Cargo.lock")
+
+
+def rust_program(history, work, source):
+    # Each submitted script is the complete binary crate root.
+    path = work / "src/bin" / source.name
+    shutil.copyfile(source, path)
+    launch(
+        history,
+        "compile",
+        ["cargo", "metadata", "--offline", "--format-version", "1"],
+        work,
+    )
+    launch(
+        history,
+        "compile",
+        ["cargo", "build", "--offline", "--locked", "--bin", source.stem],
+        work,
+    )
+    executable = (
+        work / "target/debug" / (source.stem + (".exe" if os.name == "nt" else ""))
+    )
+    return [executable], executable
+
+
+def run_case(case, source, target, profile, work, expected, guard):
+    history = []
+    details = {"history": history, "stage": "runtime", "status": "failed"}
+    path = work / source.name
+    shutil.copyfile(source, path)
+    original = digest(source.read_bytes())
+    details["emitted_sha256"] = original
+    try:
+        if profile == "callable" and target != "python":
+            return dict(details, status="blocked", stage="unsupported")
+        artifact = path
+        if target == "python":
+            cmd = [
+                sys.executable,
+                "-I",
+                "-S",
+                "-B",
+                "-X",
+                "utf8",
+                "consumer.py",
+                source.name,
+                profile,
+                case.id,
+            ]
+        elif target == "java":
+            cp = os.pathsep.join(["physure.jar", "."])
+            launch(
+                history,
+                "compile",
+                ["javac", "--release", "8", "-encoding", "UTF-8", "-cp", cp, path.name],
+                work,
+            )
+            cmd = [
+                "java",
+                "-Djava.library.path=",
+                "-Dstdout.encoding=UTF-8",
+                "-cp",
+                cp,
+                "Consumer",
+                case.stem,
+            ]
+            artifact = work / (case.stem + ".class")
+        elif target in ("js", "ts"):
+            launch(history, "compile", ["node", "--check", source.name], work)
+            cmd = ["node", "consumer." + EXTENSIONS[target], source.name]
+        else:
+            cmd, artifact = rust_program(history, work, path)
+        before = digest(artifact.read_bytes())
+        details["artifact_sha256"] = before
+        if digest(path.read_bytes()) != original:
+            raise StageFailure("compile", "submitted file changed")
+        result = launch(
+            history,
+            "runtime",
+            cmd,
+            work,
+            guarded=guard,
+            allow_exit=True,
+            inputs=json.dumps(case.variants).encode()
+            if profile == "callable"
+            else None,
+        )
+        if (
+            before != digest(artifact.read_bytes())
+            or digest(path.read_bytes()) != original
+        ):
+            raise StageFailure("runtime", "artifact changed during execution")
+        if TRAP in result["stderr"]:
+            return dict(details, guard_hit=True, reason="interpreter entered")
+        if result["exit"] or result["stdout_truncated"] or result["stderr_truncated"]:
+            raise StageFailure("runtime", "unexpected exit or truncated output")
+        if target == "python":
+            data = json.loads(result["stdout"])
+            observations = data["observations"]
+            details["loaded"] = data["loaded"]
+            for filename in details["loaded"]:
+                loaded = Path(filename).resolve()
+                if not loaded.is_relative_to(work / "site/physure"):
+                    raise StageFailure(
+                        "runtime", "loaded Python package outside installation"
+                    )
+            lines = data.get("lines")
+            if result["stderr"]:
+                raise StageFailure("runtime", "unexpected consumer diagnostics")
+        else:
+            lines = result["stdout"].splitlines()
+            diagnostic = result["stderr"].strip()
+            if diagnostic.startswith("gap:"):
+                observations = [{"gap": diagnostic[4:]}]
+            elif diagnostic == "assertion_failed":
+                observations = [{"error": diagnostic}]
+            elif diagnostic:
+                raise StageFailure("runtime", "unexpected diagnostics")
+            else:
+                observations = [{}]
+        if profile == "callable":
+            details["inputs"] = case.variants
+            details.update(
+                judge(
+                    "runtime",
+                    observations,
+                    expected["answers"],
+                    expected.get(target + "_aliases"),
+                )
+            )
+        else:
+            # Printed quantities can be rounded. Transcript checks have no
+            # authority to certify a raw numeric triple.
+            details["transcript"] = lines
+            details["observations"] = observations
+            wanted = expected.get(target + "_lines", expected["lines"])
+            details["expected_transcript"] = wanted
+            if lines != wanted:
+                return dict(details, reason="transcript mismatch")
+            if case.outcome == "quantity":
+                details["status"] = "passed" if observations == [{}] else "failed"
+            else:
+                details.update(
+                    judge("runtime", observations, [{"error": case.outcome}])
+                )
+        return details
+    except StageFailure as exc:
+        return dict(details, stage=exc.stage, reason=str(exc))
+    except (KeyError, TypeError, ValueError, OSError) as exc:
+        return dict(details, reason=f"invalid consumer evidence: {exc}")
+
+
+def run_package(bundle, manifest, row, records, expected, guarded):
+    target = row["build"]["target"]
+    package = (manifest.parent / row["file"]).resolve(strict=True)
+    if digest(package.read_bytes()) != row["sha256"]:
+        raise ValueError("package digest changed")
+    history = []
+    outcomes = {}
+    report = {
+        "history": history,
+        "cases": outcomes,
+        "package": row,
+        "instrumented": guarded,
+    }
+    with tempfile.TemporaryDirectory(prefix="physure-runtime-") as tmp:
+        work = Path(tmp)
+        try:
+            prepare(target, package, work, history)
+            if target == "python":
+                control = launch(
+                    history,
+                    "control",
+                    [sys.executable, "-I", "-S", "-B", "control.py"],
+                    work,
+                    guarded=guarded,
+                    allow_exit=True,
+                )
+                report["control"] = (
+                    (control["exit"] != 0 and TRAP in control["stderr"])
+                    if guarded
+                    else (
+                        control["exit"] == 0
+                        and control["stdout"].strip() == "delegation completed"
+                    )
+                )
+        except (
+            StageFailure,
+            KeyError,
+            ValueError,
+            OSError,
+            tarfile.TarError,
+            zipfile.BadZipFile,
+        ) as exc:
+            report["setup_error"] = str(exc)
+        for case in cases():
+            record = records[case.id]
+            if record["status"] == "expected-rejection":
+                outcomes[case.id] = {"stage": "parse", "status": "expected-rejection"}
+            elif record["status"] != "captured":
+                outcomes[case.id] = {
+                    "stage": "generate",
+                    "status": "failed",
+                    "reason": record["status"],
+                    "diagnostics": record["diagnostics"],
+                }
+            elif "setup_error" in report:
+                outcomes[case.id] = {
+                    "stage": "setup",
+                    "status": "failed",
+                    "reason": report["setup_error"],
+                }
+            else:
+                source = bundle / case.id / record["output"]
+                if digest(source.read_bytes()) != record["emitted_sha256"]:
+                    raise ValueError("changed emitted bytes")
+                outcomes[case.id] = run_case(
+                    case,
+                    source,
+                    target,
+                    record["profile"],
+                    work,
+                    expected[case.id],
+                    guarded,
+                )
+    if digest(package.read_bytes()) != row["sha256"]:
+        raise ValueError("changed package")
+    return report
+
+
+def check_runtime(bundle: Path, artifacts: Path) -> dict:
+    destination = bundle / "runtime.json"
+    if destination.is_symlink():
+        raise ValueError("runtime report cannot be a symlink")
+    if destination.exists() and any(bundle.glob("*/evidence.json")):
+        # A failed preflight or interrupted rerun must not leave an old pass.
+        destination.write_text(
+            json.dumps({"status": "blocked", "reason": "runtime check incomplete"})
+            + "\n",
+            encoding="utf-8",
+        )
+    records = verified_bundle(bundle)
+    identity = next(iter(records.values()))
+    manifest_hash = digest(artifacts.read_bytes())
+    packages = runtime_packages(artifacts, identity)
+    expected = tomllib.loads(EXPECTED.read_text(encoding="utf-8"))
+    for case in cases():
+        if case.stage == "runtime" and (
+            not case.variants or len(case.variants) != len(expected[case.id]["answers"])
+        ):
+            raise ValueError(f"incomplete expectations for {case.id}")
+    public = run_package(
+        bundle, artifacts, packages["distribution"], records, expected, False
+    )
+    guarded = None
+    control = None
+    if "instrumented" in packages:
+        guarded = run_package(
+            bundle, artifacts, packages["instrumented"], records, expected, True
+        )
+        control = public.get("control") and guarded.get("control")
+    results = {}
+    for key, observed in public["cases"].items():
+        if observed["status"] == "expected-rejection":
+            results[key] = {"status": "expected-rejection", "stage": "parse"}
+            continue
+        independent, overall = disposition(
+            observed, guarded["cases"][key] if guarded else None, control
+        )
+        results[key] = {
+            "behavior": observed["status"],
+            "independence": independent,
+            "status": overall,
+        }
+    statuses = {r["status"] for r in results.values()}
+    status = (
+        "failed"
+        if "failed" in statuses
+        else "blocked"
+        if "blocked" in statuses
+        else "passed"
+    )
+    report = {
+        key: identity[key]
+        for key in (
+            "target",
+            "profile",
+            "revision",
+            "policy_sha256",
+            "package_hashes",
+            "tools",
+        )
+    }
+    report.update(
+        guard_error=packages.get("guard_error"),
+        status=status,
+        distribution=public,
+        instrumented=guarded,
+        results=results,
+        manifest_sha256=manifest_hash,
+    )
+    if digest(artifacts.read_bytes()) != manifest_hash:
+        raise ValueError("changed package manifest")
+    destination.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return report
+
+
+def verified_bundle(bundle):
     records = sorted(bundle.glob("*/evidence.json"))
     if not records:
         raise ValueError("empty bundle")
@@ -352,8 +976,7 @@ def check(
     if {path.parent.name for path in records} != fixtures.keys():
         raise ValueError("incomplete or unexpected fixture set")
     identity = None
-    failures = []
-    sources = []
+    verified = {}
     for path in records:
         record = json.loads(path.read_text(encoding="utf-8"))
         current = tuple(
@@ -380,14 +1003,40 @@ def check(
             or digest((POLICY / case.source).read_bytes()) != record["input_sha256"]
         ):
             raise ValueError("fixture or policy mismatch")
-        if record["status"] not in SUCCESS:
-            failures.append(f"{case.id}: {record['status']}")
-            continue
-        verify(path.parent, record)
-        if record["status"] == "captured":
-            sources.append(path.parent / record["output"])
+        if (
+            record["target"] not in EXTENSIONS
+            or record["profile"] not in PROFILES
+            or record["expected_stage"] != case.stage
+            or record["expected_outcome"] != case.outcome
+        ):
+            raise ValueError("unexpected capture contract")
+        if record["status"] in SUCCESS:
+            verify(path.parent, record)
+        verified[case.id] = record
+    return verified
 
-    if record["target"] == "java" and stage == "source" and sources:
+
+def check(
+    bundle: Path,
+    stage: str,
+    java_jar: Path | None = None,
+    java_tools_dir: Path | None = None,
+) -> None:
+    records = verified_bundle(bundle)
+    if stage != "source":
+        raise ValueError("runtime checks require --artifacts")
+    failures = [
+        f"{key}: {r['status']}"
+        for key, r in records.items()
+        if r["status"] not in SUCCESS
+    ]
+    sources = [
+        bundle / key / r["output"]
+        for key, r in records.items()
+        if r["status"] == "captured"
+    ]
+    record = next(iter(records.values()))
+    if record["target"] == "java" and sources:
         if java_jar is None or java_tools_dir is None:
             raise ValueError("Java source checks require --java-jar and --java-tools")
         report = java_source(sources, java_jar, java_tools_dir)
@@ -450,16 +1099,26 @@ def main():
     generate.add_argument("--profile", required=True, choices=PROFILES)
     generate.add_argument("--out", required=True, type=Path)
     validate = commands.add_parser(
-        "check", help="verify captured bytes and Java source quality"
+        "check", help="verify captured bytes and check source or runtime behavior"
     )
     validate.add_argument("--bundle", required=True, type=Path)
     validate.add_argument("--stage", required=True, choices=("source", "runtime"))
+    validate.add_argument(
+        "--artifacts", type=Path, help="reviewed runtime package manifest"
+    )
     validate.add_argument("--java-jar", type=Path, help="packaged Physure JAR")
     validate.add_argument(
         "--java-tools", type=Path, help="directory containing pinned tool JARs"
     )
     args = parser.parse_args()
     if args.action == "check":
+        if args.stage == "runtime":
+            if args.artifacts is None:
+                parser.error("runtime checks require --artifacts")
+            report = check_runtime(args.bundle, args.artifacts.resolve())
+            for key, result in report["results"].items():
+                print(key, result)
+            return int(report["status"] != "passed")
         check(args.bundle, args.stage, args.java_jar, args.java_tools)
         return 0
 
@@ -486,4 +1145,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-        sys.exit(f"capture blocked: {exc}")
+        sys.exit(f"quality check blocked: {exc}")

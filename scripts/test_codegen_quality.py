@@ -110,6 +110,11 @@ class CaptureTests(unittest.TestCase):
         path.write_text(json.dumps(record), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "mixed"):
             quality.check(bundle, "runtime")
+        report = bundle / "runtime.json"
+        report.write_text(json.dumps({"status": "passed"}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "mixed"):
+            quality.check_runtime(bundle, self.root / "artifacts.json")
+        self.assertEqual(json.loads(report.read_text())["status"], "blocked")
 
     def test_empty_bundle_fails(self):
         with self.assertRaisesRegex(ValueError, "empty"):
@@ -243,3 +248,142 @@ class JavaSourceTests(unittest.TestCase):
             self.assertEqual(
                 len(report["generation_failures"]), len(quality.cases()) - 1
             )
+
+
+class RuntimeTests(unittest.TestCase):
+    def test_runtime_evidence(self):
+        expected = [
+            {"value": "600", "uncertainty": "0", "unit": "m"},
+            {"value": "300", "uncertainty": "0", "unit": "m"},
+        ]
+
+        def evaluate(rows, answers=expected):
+            return quality.judge("runtime", rows, answers)["status"]
+
+        self.assertEqual(evaluate(expected), "passed")
+        for replacement in [
+            {"value": "600", "unit": "m"},
+            dict(expected[0], uncertainty="1e-40"),
+            dict(expected[0], uncertainty="-0.1"),
+            dict(expected[0], value="Infinity"),
+            dict(expected[0], value="NaN"),
+            dict(expected[0], unit="km"),
+            dict(expected[0], value=600),
+        ]:
+            with self.subTest(replacement=replacement):
+                self.assertEqual(evaluate([replacement, expected[1]]), "failed")
+        self.assertEqual(evaluate(expected[:1]), "failed")
+        self.assertEqual(evaluate(expected + expected[:1]), "failed")
+        self.assertEqual(evaluate([expected[0]] * 2), "failed")
+        errors = [{"error": "unit_mismatch"}]
+        self.assertEqual(quality.judge("compile", errors, errors)["status"], "failed")
+        self.assertEqual(evaluate(errors, errors), "passed")
+        self.assertEqual(evaluate([{"gap": "ValueError"}], errors), "blocked")
+        self.assertEqual(evaluate([{"error": "assertion_failed"}], errors), "failed")
+        energy = [{"value": "9", "uncertainty": "1.2816005617976298", "unit": "J"}]
+        self.assertEqual(
+            evaluate([dict(energy[0], uncertainty="1.28")], energy), "failed"
+        )
+        self.assertEqual(evaluate([dict(energy[0], unit="kg·m²/s²")], energy), "failed")
+
+    def test_runtime_package_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "package.whl"
+            package.write_bytes(b"wrong wheel")
+            manifest = root / "artifacts.json"
+            build = {
+                "revision": "a" * 40,
+                "target": "python",
+                "lock_sha256": "c" * 64,
+                "toolchain": "rustc 1.97.1",
+                "configuration_sha256": "c" * 64,
+                "profile": "release",
+                "platform": "test",
+            }
+            row = {
+                "build": build,
+                "file": package.name,
+                "sha256": "d" * 64,
+                "recipe": ["build"],
+            }
+            manifest.write_text(json.dumps({"distribution": row}), encoding="utf-8")
+            identity = dict(build_identity(), target="python")
+            with self.assertRaisesRegex(ValueError, "package digest"):
+                quality.runtime_packages(manifest, identity)
+            row["sha256"] = quality.digest(package.read_bytes())
+            row["build"]["revision"] = "e" * 40
+            manifest.write_text(json.dumps({"distribution": row}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "identity"):
+                quality.runtime_packages(manifest, identity)
+
+    def test_only_reviewed_instrumentation_is_eligible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "artifacts.json"
+            package = root / "public.whl"
+            package.write_bytes(b"public")
+            other = root / "instrumented.whl"
+            other.write_bytes(b"other")
+            patch = root / "guard.diff"
+            patch.write_bytes(b"unreviewed changes")
+            identity = dict(build_identity(), target="python")
+            build = {
+                "revision": identity["revision"],
+                "target": "python",
+                "lock_sha256": identity["package_hashes"]["Cargo.lock"],
+                "configuration_sha256": quality.digest(
+                    (quality.ROOT / "physure-python/pyproject.toml").read_bytes()
+                ),
+                "toolchain": "rustc",
+                "profile": "release",
+                "platform": "test",
+            }
+            public = dict(
+                build=build,
+                file=package.name,
+                sha256=quality.digest(package.read_bytes()),
+                recipe=["maturin", "build", "--features", "pyo3/extension-module"],
+            )
+            guarded = dict(
+                public,
+                file=other.name,
+                sha256=quality.digest(other.read_bytes()),
+                recipe=public["recipe"][:-1]
+                + ["pyo3/extension-module,physure-script/codegen-guard"],
+                instrumentation=dict(
+                    file=patch.name, sha256=quality.digest(patch.read_bytes())
+                ),
+            )
+            manifest.write_text(
+                json.dumps(dict(distribution=public, instrumented=guarded))
+            )
+            packages = quality.runtime_packages(manifest, identity)
+            self.assertEqual(packages["distribution"], public)
+            self.assertNotIn("instrumented", packages)
+            self.assertIn("instrumentation", packages["guard_error"])
+            guarded["build"] = dict(build, profile="debug")
+            manifest.write_text(
+                json.dumps(dict(distribution=public, instrumented=guarded))
+            )
+            self.assertIn(
+                "identity", quality.runtime_packages(manifest, identity)["guard_error"]
+            )
+
+    def test_independence_requires_a_matched_control(self):
+        passed = {"status": "passed", "observations": [{"value": "1"}]}
+        failed = {"status": "failed"}
+        self.assertEqual(
+            quality.disposition(passed, None, None), ("blocked", "blocked")
+        )
+        self.assertEqual(quality.disposition(failed, None, None), ("blocked", "failed"))
+        self.assertEqual(
+            quality.disposition(passed, passed, False), ("failed", "failed")
+        )
+        self.assertEqual(
+            quality.disposition(passed, passed, True), ("passed", "passed")
+        )
+        different = dict(passed, observations=[{"value": "2"}])
+        self.assertEqual(
+            quality.disposition(passed, different, True), ("failed", "failed")
+        )
