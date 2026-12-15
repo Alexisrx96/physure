@@ -292,6 +292,118 @@ impl PythonTranspiler {
     }
 }
 
+impl PythonTranspiler {
+    pub(super) fn callable(
+        &self,
+        program: &Program,
+        spec: &super::ExportSpec,
+    ) -> Result<String, CodegenError> {
+        // Introduce the parameters before allocating target names. This lets input
+        // references, locals and the selected result share one lexical scope.
+        let mut body_stmts = program.statements.clone();
+        body_stmts.push(Statement::Return(Expr::Identifier(spec.result.clone())));
+        let function = FunctionDefNode {
+            name: spec.function.clone(),
+            params: spec.inputs.clone(),
+            param_units: vec![None; spec.inputs.len()],
+            body_stmts,
+            body_lines: program.lines.clone(),
+            decorators: Vec::new(),
+            doc: None,
+            scope: None,
+        };
+        let wrapper = Program {
+            statements: vec![Statement::FunctionDef(function)],
+            lines: vec![0],
+        };
+        let lowered = super::lower::lower(&wrapper, &super::Target::Python)?;
+        let Statement::FunctionDef(f) = &lowered.program.statements[0] else {
+            unreachable!()
+        };
+        let params = f
+            .params
+            .iter()
+            .map(|p| format!("{p}: Quantity"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut known_bools = HashSet::new();
+        let mut body = String::new();
+        let mut imports = CallableImports::default();
+        for statement in &f.body_stmts {
+            let code = match statement {
+                Statement::Assignment(a) => {
+                    imports.visit(&a.value);
+                    self.assignment_lines(a, None, &mut known_bools)?
+                }
+                Statement::Expr(expr) => {
+                    imports.visit(expr);
+                    self.expr_statement_lines(expr, &known_bools)?
+                }
+                Statement::Return(Expr::Identifier(result)) => format!("return {result}"),
+                _ => {
+                    return Err(CodegenError::Generic(
+                        "unsupported Python callable body".into(),
+                    ))
+                }
+            };
+            for line in code.lines() {
+                body.push_str("    ");
+                body.push_str(line);
+                body.push('\n');
+            }
+        }
+        let names = if imports.quantity {
+            "Q_, Quantity"
+        } else {
+            "Quantity"
+        };
+        let helpers = if imports.compare {
+            "from physure.ext.helpers import phs_compare\n"
+        } else {
+            ""
+        };
+        Ok(format!("from physure import {names}\n{helpers}\n\ndef {}({params}) -> Quantity:\n    \"\"\"Compute {} from the supplied quantities.\"\"\"\n{body}",f.name,spec.result))
+    }
+}
+
+#[derive(Default)]
+struct CallableImports {
+    quantity: bool,
+    compare: bool,
+}
+
+impl CallableImports {
+    fn visit(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Quantity(_) => self.quantity = true,
+            Expr::BinaryOp { op, left, right } => {
+                self.visit(left);
+                if *op != BinaryOp::Convert
+                    && !(*op == BinaryOp::Pow && matches!(**right, Expr::Quantity(_)))
+                {
+                    self.visit(right);
+                }
+            }
+            Expr::FunctionCall { args, .. } => {
+                if let Some((_, a, b)) = super::as_comparison_op(expr) {
+                    self.compare |= !super::both_definitely_bool(a, b);
+                }
+                for arg in args {
+                    self.visit(arg);
+                }
+            }
+            Expr::Str(text) => {
+                for part in super::split_interpolated(text) {
+                    if let super::StrPart::Expr(inner) = part {
+                        self.visit(&inner);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

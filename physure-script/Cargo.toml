@@ -9,6 +9,7 @@ homepage.workspace   = true
 authors.workspace    = true
 
 [features]
+codegen-guard = []
 default = ["html-viewer"]
 # `plot3d` returns the interactive HTML page too (embeds three.js, ~630 KB).
 html-viewer = ["physure-core/html-viewer"]

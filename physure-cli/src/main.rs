@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use physure_script::codegen::{transpile_static, ExportSpec};
 use physure_script::{parse_phs, transpile, PhsInterpreter, PhsValue, Target};
 
 mod check;
@@ -38,6 +39,7 @@ fn print_help() {
     println!("    phs <script.phs> [OPTIONS]");
     println!("    phs --repl");
     println!("    phs transpile <script.phs> [--target <rust|python|java|js|ts>] [--output <file>]");
+    println!("    phs transpile <script.phs> --static [-t python --function NAME --inputs NAME,... --result NAME]");
     println!("    phs export <script.phs> --fn <name> [--native] [-o <dir>]");
     println!("    phs debug <script.phs> [--break-fn name] [--break N[:cond]]");
     println!("    phs pack [dir|manifest]  [-o <bundle.phspkg>] [--allow-execution] Package repository into .phspkg bundle");
@@ -56,7 +58,7 @@ fn print_help() {
     println!("    -h, --help               Print this help information");
     println!("    -V, --version            Print version and build commit");
     println!("    -r, --repl               Start interactive PHS REPL environment");
-    println!("    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: from the -o extension, else rust; py, javascript and typescript are accepted; any other value is read as rust)");
+    println!("    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: from the -o extension, else rust; py, javascript and typescript are accepted; unknown values are rejected with --static and otherwise read as rust)");
     println!("    -o, --output <file>      Specify output file path (e.g. out.py, Main.java)");
     println!("    --doc, doc [--save]      Generate full Markdown reference specification");
     println!("    --tui                    Launch terminal UI dashboard mode");
@@ -168,19 +170,87 @@ pub(crate) fn get_flag_value(args: &[String], flag: &str) -> Option<String> {
     None
 }
 
+/// Parse static options in one pass so an option value cannot become the input path.
+fn static_options(args: &[String]) -> Result<Option<ExportSpec>, String> {
+    let mut values = std::collections::HashMap::new();
+    let mut paths = 0;
+    let mut args = args.iter().skip(1).peekable();
+    if args.peek().is_some_and(|s| s.as_str() == "transpile") {
+        args.next();
+    }
+    while let Some(arg) = args.next() {
+        let flag = match arg.as_str() {
+            "-t" => "--target",
+            "-o" => "--output",
+            "--static" | "--target" | "--output" | "--function" | "--inputs" | "--result" => {
+                arg.as_str()
+            }
+            word if word.starts_with('-') => return Err(format!("unknown option '{word}'")),
+            _ => {
+                paths += 1;
+                continue;
+            }
+        };
+        let value = if flag == "--static" {
+            ""
+        } else {
+            args.next()
+                .filter(|v| !v.starts_with('-') && !v.trim().is_empty())
+                .ok_or_else(|| format!("missing value for {flag}"))?
+                .as_str()
+        };
+        if values.insert(flag, value).is_some() {
+            return Err(format!("duplicate option {flag}"));
+        }
+    }
+    if !values.contains_key("--static") {
+        return Err("callable options require --static".into());
+    }
+    if paths != 1 {
+        return Err("expected one script file path for static transpilation".into());
+    }
+    if let Some(&target) = values.get("--target") {
+        if !matches!(
+            target,
+            "rust" | "python" | "py" | "java" | "js" | "javascript" | "ts" | "typescript"
+        ) {
+            return Err(format!("unknown target '{target}'"));
+        }
+    }
+    match (
+        values.get("--function"),
+        values.get("--inputs"),
+        values.get("--result"),
+    ) {
+        (None, None, None) => Ok(None),
+        (Some(function), Some(inputs), Some(result)) => Ok(Some(ExportSpec {
+            function: function.to_string(),
+            inputs: inputs.split(',').map(|s| s.trim().to_owned()).collect(),
+            result: result.to_string(),
+        })),
+        _ => Err("--function, --inputs and --result must be supplied together".into()),
+    }
+}
+
 fn handle_transpile(args: &[String]) -> bool {
     let is_transpile_cmd = args.get(1).map(|s| s == "transpile").unwrap_or(false);
     let has_target_flag = args.iter().any(|a| a == "--target" || a == "-t");
 
-    // `-o`/`--output` alone used to be enough to enter transpile mode -- but it's not a
-    // transpile-specific flag (the `--html` report reuses it too, for its own output path),
-    // so gating on it here meant `phs script.phs --html -o report.html` silently transpiled
-    // to Rust and wrote that at "report.html" instead of ever generating a report. Only the
-    // documented entry points (`transpile` as the subcommand, or an explicit `--target`)
-    // commit to transpiling; `-o`'s value is still read below once one of those has.
-    if !is_transpile_cmd && !has_target_flag {
+    let static_mode = args.iter().any(|a| matches!(a.as_str(), "--static" | "--function" | "--inputs" | "--result"));
+    // Output alone is also used for HTML reports. Static translation must
+    // never fall through to ordinary script execution, even without a target.
+    if !is_transpile_cmd && !has_target_flag && !static_mode {
         return false;
     }
+
+    let export = if static_mode {
+        static_options(args).unwrap_or_else(|error| {
+            eprintln!("Transpilation error: {error}");
+            exit(1);
+        })
+    } else {
+        None
+    };
 
     let script_path = match transpile_script_path(args) {
         Some(p) => p,
@@ -236,7 +306,12 @@ fn handle_transpile(args: &[String]) -> bool {
         }
     };
 
-    let result = match transpile(&program, target.clone()) {
+    let generated = if static_mode {
+        transpile_static(&program, target.clone(), export.as_ref())
+    } else {
+        transpile(&program, target.clone())
+    };
+    let result = match generated {
         Ok(r) => r,
         Err(e) => {
             eprintln!("Transpilation error: {}", e);
@@ -256,17 +331,21 @@ fn handle_transpile(args: &[String]) -> bool {
         Target::JavaScript => "JavaScript",
         Target::TypeScript => "TypeScript",
     };
+    if static_mode {
+        let profile = if export.is_some() { "callable" } else { "static-script" };
+        println!("Generated profile: {profile}");
+    }
     println!("✓ Transpiled '{}' -> '{}' ({} target)", script_path, out_file_path, target_name);
     true
 }
 
 /// The script to transpile: the first argument that is neither the subcommand, a flag nor a flag's value.
 fn transpile_script_path(args: &[String]) -> Option<String> {
-    let is_flag = |a: &str| matches!(a, "--target" | "-t" | "--output" | "-o");
+    let is_flag = |a: &str| matches!(a, "--target" | "-t" | "--output" | "-o" | "--function" | "--inputs" | "--result");
     args.iter()
         .enumerate()
         .skip(1)
-        .find(|(i, arg)| !(arg.as_str() == "transpile" || is_flag(arg)) && !is_flag(&args[i - 1]))
+        .find(|(i, arg)| !(matches!(arg.as_str(), "transpile" | "--static") || is_flag(arg)) && !is_flag(&args[i - 1]))
         .map(|(_, arg)| arg.clone())
 }
 
@@ -810,7 +889,11 @@ fn run_doc_generator(args: &[String]) {
 
 /// The commands named by a flag anywhere in the arguments (and bare `help`/`doc`/`repl`/`daemon`). True when one ran.
 fn run_flag_command(args: &[String]) -> bool {
-    let has = |names: &[&str]| args.iter().any(|a| names.contains(&a.as_str()));
+    // With static options a bare word like "help" may name the exported function.
+    let static_mode = args.iter().any(|arg| arg == "--static");
+    let has = |names: &[&str]| {
+        args.iter().any(|a| (!static_mode || a.starts_with('-')) && names.contains(&a.as_str()))
+    };
     if has(&["--daemon", "-d", "daemon"]) {
         run_daemon();
     } else if has(&["--version", "-V"]) {

@@ -263,3 +263,152 @@ fn python_resolves_an_alias_without_eagerly_evaluating_the_import() {
     assert!(code.contains("return solve(x, \"y\")"), "{code}");
     assert!(!code.contains("solve_for = solve"), "{code}");
 }
+
+#[cfg(feature = "codegen-guard")]
+#[test]
+fn static_generation_never_evaluates() {
+    use physure_script::codegen::transpile_static;
+    use std::process::Command;
+    let flag = "PHS_CODEGEN_GUARD";
+    if let Ok(mode) = std::env::var(flag) {
+        let program = parse_phs("value = 2 m").unwrap();
+        match mode.as_str() {
+            "legacy" => {
+                transpile(&program, Target::Python).unwrap();
+            }
+            "expression" => {
+                let interpreter = physure_script::PhsInterpreter::default();
+                interpreter
+                    .eval_expr(&physure_script::ast::Expr::Bool(true), &Default::default())
+                    .unwrap();
+            }
+            "static" => {
+                let spec = physure_script::codegen::ExportSpec {
+                    function: "distance".into(),
+                    inputs: vec!["speed".into(), "time".into()],
+                    result: "result".into(),
+                };
+                let velocity =
+                    parse_phs(include_str!("../../tests/codegen/inputs/distance.phs")).unwrap();
+                let code = transpile_static(&velocity, Target::Python, Some(&spec)).unwrap();
+                assert!(code.contains("def distance(") && !code.contains("print("));
+                for target in TARGETS {
+                    for source in [
+                        "assert(False)",
+                        "result = 1 m + 1 s",
+                        "ok = True or (1 / 0 > 2)",
+                        "area = pi * (2 m)^2",
+                        "constant = molar_gas_constant",
+                        "law = \"y = x * 2\"\nresult = law(x = 4 m)",
+                        "use solve from calc\nlaw = \"V = R * I\"\nresistance = solve(law, \"R\")\nresult = resistance(I = 2 A, V = 8 V)",
+                    ] {
+                        let code = transpile_static(&parse_phs(source).unwrap(), target.clone(), None).unwrap();
+                        assert!(!code.contains("solve(") && !code.contains("law = \"") && !code.contains("eval_phs("), "{code}");
+                        if source.contains("pi *") { assert!(code.contains("3.14159"),"{code}"); }
+                    }
+                    for (source, diagnostic) in [
+                        ("x = 1\npi = 2", "pi"),
+                        ("x = 1\nmolar_gas_constant = 2", "molar_gas_constant"),
+                        ("x = 1\nlaw = \"y = {x} * 2\"", "dynamic equation"),
+                        ("x = 1\nlaw = solve(x, \"y\")", "dynamic equation"),
+                        ("law = \"y = x * 2\"\nresult = law(z = 3 m)", "equation"),
+                    ] {
+                        let error =
+                            transpile_static(&parse_phs(source).unwrap(), target.clone(), None)
+                                .unwrap_err()
+                                .to_string();
+                        assert!(
+                            error.contains("line 2") && error.contains(diagnostic),
+                            "{error}"
+                        );
+                    }
+                }
+            }
+            _ => unreachable!(),
+        }
+        return;
+    }
+    for mode in ["legacy", "expression", "static"] {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "static_generation_never_evaluates",
+                "--nocapture",
+            ])
+            .env(flag, mode)
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.success(), mode == "static", "{mode}: {error}");
+        assert_eq!(
+            error.contains("interpreter entry forbidden"),
+            mode != "static",
+            "{mode}: {error}"
+        );
+    }
+}
+
+#[test]
+fn static_callable_preserves_dependencies_and_input_identity() {
+    use physure_script::codegen::{transpile_static, ExportSpec};
+    let spec = ExportSpec {
+        function: "calculate".into(),
+        inputs: vec!["flow_rate".into(), "flowRate".into()],
+        result: "finalValue".into(),
+    };
+    let source = "flow_rate = 81 m\nfactor = 2\nflowRate = 73 m\nfinalValue = (flow_rate - flowRate) * factor";
+    let code = transpile_static(&parse_phs(source).unwrap(), Target::Python, Some(&spec)).unwrap();
+    assert!(
+        code.contains("flow_rate: Quantity, flow_rate2: Quantity"),
+        "{code}"
+    );
+    assert!(
+        code.contains("factor = Q_(2.0") && code.contains("return final_value"),
+        "{code}"
+    );
+    assert!(
+        !code.contains("81.0") && !code.contains("73.0") && !code.contains(".to("),
+        "{code}"
+    );
+    let duplicate = parse_phs(&format!("{source}\nflowRate = 1 m")).unwrap();
+    let error = transpile_static(&duplicate, Target::Python, Some(&spec)).unwrap_err();
+    assert!(
+        error.to_string().contains("line 5: ambiguous input"),
+        "{error}"
+    );
+    for name in ["bad-name", "class", "", "3speed"] {
+        let invalid = ExportSpec {
+            function: name.to_owned(),
+            ..spec.clone()
+        };
+        let error = transpile_static(&parse_phs(source).unwrap(), Target::Python, Some(&invalid))
+            .unwrap_err();
+        assert!(error.to_string().contains("function name"), "{error}");
+    }
+}
+
+#[test]
+fn static_rejects_unsound_equation_and_constant_rewrites() {
+    use physure_script::codegen::transpile_static;
+    for (source, reason) in [
+        (
+            "law = \"y = x * 2\"\nresult = law(x = 1 m, x = 2 m)",
+            "equation",
+        ),
+        ("value = 1\nresult = unknown(value)", "unsupported"),
+        ("value = 1\nresult = missing + value", "unbound"),
+        ("value = 1\n\"{pi}\"", "interpolation"),
+        (
+            "force = 2\nresult = solve(\"force = mass * 2\", \"mass\")",
+            "dynamic equation",
+        ),
+    ] {
+        let error = transpile_static(&parse_phs(source).unwrap(), Target::Python, None)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("line 2") && error.contains(reason),
+            "{error}"
+        );
+    }
+}

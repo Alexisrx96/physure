@@ -98,11 +98,37 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
             record["diagnostics"].append(message)
         return record
 
-    # Older CLIs may silently ignore unrecognized flags.
-    if profile != "legacy-script":
-        return finish("unsupported", "static translation is not available")
-
     command = (str(phs.resolve()),) if isinstance(phs, Path) else phs
+    options = []
+    if profile not in PROFILES:
+        return finish("unsupported", f"unknown profile {profile}")
+    if profile != "legacy-script":
+        # Do not send a script to an old CLI which could ignore --static and
+        # execute it. Also require explicit profile acknowledgement on success.
+        try:
+            help_run = subprocess.run(
+                [*command, "--help"], cwd=root, capture_output=True, timeout=10
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return finish("blocked", str(exc))
+        if help_run.returncode or b"--static" not in help_run.stdout:
+            return finish("unsupported", "static translation is not available")
+        options.append("--static")
+        if profile == "callable" and target != "python":
+            return finish("unsupported", f"unsupported callable target {target}")
+        if profile == "callable" and case.stage != "parse":
+            # The assertion fixture checks its argument and has no result assignment.
+            result = "distance" if case.id == "assertion" else "result"
+            options.extend(
+                [
+                    "--function",
+                    case.id,
+                    "--inputs",
+                    ",".join(case.parameters),
+                    "--result",
+                    result,
+                ]
+            )
     outputs = []
     for index in (1, 2):
         work = root / str(index)
@@ -110,7 +136,16 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
         script = work / "input.phs"
         script.write_bytes(source)
         out = work / filename
-        args = (*command, "transpile", script.name, "-t", target, "-o", filename)
+        args = (
+            *command,
+            "transpile",
+            script.name,
+            *options,
+            "-t",
+            target,
+            "-o",
+            filename,
+        )
         try:
             run = subprocess.run(args, cwd=work, capture_output=True, timeout=30)
         except OSError as exc:
@@ -147,6 +182,13 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
             return finish("compiler-error", error or f"exit {run.returncode}")
         if case.stage == "parse":
             return finish("unexpected-success")
+        if (
+            options
+            and f"Generated profile: {profile}".encode() not in run.stdout.splitlines()
+        ):
+            return finish(
+                "unsupported", "compiler did not confirm the requested profile"
+            )
         if out.is_symlink() or not out.is_file():
             return finish("missing-output")
         data = out.read_bytes()
@@ -202,6 +244,12 @@ def verify(root: Path, record: dict) -> None:
             ):
                 raise ValueError("wrong rejection stage")
             continue
+        profile = record["profile"]
+        if profile != "legacy-script":
+            banner = f"Generated profile: {profile}".encode()
+            log = (root / str(i) / "stdout.log").read_bytes()
+            if banner not in log.splitlines() or "--static" not in stage["command"]:
+                raise ValueError("missing static compiler acknowledgement")
         if (
             stage["name"] != "generate"
             or stage["emitted_sha256"] != record["emitted_sha256"]

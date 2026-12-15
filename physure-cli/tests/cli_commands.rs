@@ -561,3 +561,167 @@ fn the_model_server_refuses_an_empty_token_and_a_missing_path() {
     let absent = run_in(dir.path(), &["serve", "nowhere", "--port", "19880"]);
     assert!(!absent.status.success() && stderr(&absent).contains("does not exist"), "{}", stderr(&absent));
 }
+
+#[test]
+fn static_cli_accepts_options_before_the_path_and_keeps_failures_at_runtime() {
+    let dir = TempDir::new("static");
+    dir.write(
+        "input.phs",
+        "speed = 72 km/h\ntime = 30 s\nresult = (speed * time) => m\n",
+    );
+    let output = run_in(
+        dir.path(),
+        &[
+            "transpile",
+            "--static",
+            "--function",
+            "distance",
+            "--inputs",
+            "speed,time",
+            "--result",
+            "result",
+            "-t",
+            "python",
+            "input.phs",
+            "-o",
+            "velocity.py",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let code = std::fs::read_to_string(dir.path().join("velocity.py")).unwrap();
+    assert!(
+        code.contains("def distance(speed: Quantity, time: Quantity) -> Quantity:")
+            && code.contains(".to(\"m\")"),
+        "{code}"
+    );
+    assert!(!code.contains("72") && !code.contains("print("), "{code}");
+
+    dir.write("fail.phs", "assert(False)\n");
+    let output = run_in(
+        dir.path(),
+        &["transpile", "fail.phs", "--static", "-o", "fail.py"],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(std::fs::read_to_string(dir.path().join("fail.py"))
+        .unwrap()
+        .contains("raise AssertionError"));
+}
+
+#[test]
+fn static_cli_refuses_invalid_profiles_without_writing() {
+    let dir = TempDir::new("static_invalid");
+    dir.write("input.phs", "x = 2 m\nresult = x + 1 m\n");
+    for (flags, reason) in [
+        ("--static --target fantasy", "unknown target"),
+        ("--static --function example", "together"),
+        ("--function example --inputs x --result result", "--static"),
+        (
+            "--static -t rust --function example --inputs x --result result",
+            "unsupported",
+        ),
+        (
+            "--static -t python --function example --inputs x,x --result result",
+            "duplicate",
+        ),
+        (
+            "--static -t python --function example --inputs x --result missing",
+            "missing",
+        ),
+        (
+            "--static -t python --function example --inputs absent --result result",
+            "absent",
+        ),
+        (
+            "--static -t python --function example --inputs x --result",
+            "value",
+        ),
+        (
+            "--static -t python --function example --inputs x --result result --inputs y",
+            "duplicate",
+        ),
+    ] {
+        let mut args = vec!["transpile", "input.phs", "-o", "out.py"];
+        args.extend(flags.split_ascii_whitespace());
+        let output = run_in(dir.path(), &args);
+        assert!(
+            !output.status.success() && stderr(&output).contains(reason),
+            "{flags}: {}",
+            stderr(&output)
+        );
+        assert!(!dir.path().join("out.py").exists());
+    }
+}
+
+#[test]
+fn static_shorthand_cannot_fall_back_to_script_execution() {
+    let dir = TempDir::new("static_shorthand");
+    dir.write("input.phs", "assert(False)\n");
+    let output = run_in(dir.path(), &["input.phs", "--static", "-o", "output.py"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Generated profile: static-script"));
+    assert!(dir.path().join("output.py").is_file());
+}
+
+#[test]
+#[ignore = "requires Python with an installed Physure package"]
+fn static_python_consumer_runs_the_unmodified_module_twice() {
+    let dir = TempDir::new("static_consumer");
+    dir.write(
+        "input.phs",
+        include_str!("../../tests/codegen/inputs/distance.phs"),
+    );
+    let output = run_in(
+        dir.path(),
+        &[
+            "transpile",
+            "input.phs",
+            "--static",
+            "-t",
+            "python",
+            "--function",
+            "distance",
+            "--inputs",
+            "speed,time",
+            "--result",
+            "result",
+            "-o",
+            "velocity.py",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    dir.write("failure.phs", "assert(False)\n");
+    let output = run_in(
+        dir.path(),
+        &["transpile", "failure.phs", "--static", "-o", "failure.py"],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let consumer = r#"
+import contextlib
+import hashlib
+import io
+from pathlib import Path
+from physure import Q_
+path = Path("velocity.py")
+before = hashlib.sha256(path.read_bytes()).digest()
+stream = io.StringIO()
+with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+    import velocity
+assert not stream.getvalue(), stream.getvalue()
+for seconds, expected in [(30, 600), (15, 300)]:
+    result = velocity.distance(Q_(72, "km/h"), Q_(seconds, "s"))
+    assert (result.magnitude, str(result.unit), result.uncertainty) == (expected, "m", 0)
+assert hashlib.sha256(path.read_bytes()).digest() == before
+try:
+    import failure
+except AssertionError as error:
+    assert "assertion failed" in str(error)
+else:
+    raise RuntimeError("generated assertion did not run")
+"#;
+    let output = Command::new("python")
+        .args(["-c", consumer])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+}

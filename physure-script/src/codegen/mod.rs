@@ -49,7 +49,46 @@ pub fn transpile(program: &Program, target: Target) -> Result<String, CodegenErr
     }
     // running the program here also refuses one that binds `pi` or a constant of the catalog, as PHS does
     let compiled = compile_equations_to_functions(program)?;
-    let (compiled, fixed) = fix_global_constants(&compiled)?;
+    emit_script(&compiled, target)
+}
+
+/// Names in the original PHS source, before target-specific spelling.
+#[derive(Debug, Clone)]
+pub struct ExportSpec {
+    pub function: String,
+    pub inputs: Vec<String>,
+    pub result: String,
+}
+
+/// Translate the supported static subset without evaluating any user statement.
+/// The legacy entry point remains separate, including on errors.
+pub fn transpile_static(
+    program: &Program,
+    target: Target,
+    export: Option<&ExportSpec>,
+) -> Result<String, CodegenError> {
+    if let Target::JavaWithClass(name) = &target {
+        java::validate_class_name(name)?;
+    }
+    if export.is_some() && target != Target::Python {
+        return Err(CodegenError::Generic(format!(
+            "unsupported callable target {target:?}"
+        )));
+    }
+    let compiled =
+        lower::static_program(program, export).map_err(|CodegenError::Generic(message)| {
+            CodegenError::Generic(format!("{target:?} static translation: {message}"))
+        })?;
+    if let Some(spec) = export {
+        let (program, fixed) = fix_global_constants(&compiled)?;
+        let code = python::PythonTranspiler.callable(&program, spec)?;
+        return Ok(format!("{}{code}", fixed_constants_header(&fixed, "#")));
+    }
+    emit_script(&compiled, target)
+}
+
+fn emit_script(compiled: &Program, target: Target) -> Result<String, CodegenError> {
+    let (compiled, fixed) = fix_global_constants(compiled)?;
     let (code, comment) = match target {
         Target::Python => (python::PythonTranspiler.generate_program(&compiled)?, "#"),
         Target::Rust => (rust::RustTranspiler.generate_program(&compiled)?, "//"),
@@ -67,8 +106,7 @@ type Fixed = std::collections::BTreeMap<String, String>;
 /// Replaces every use of `pi`, `π` and the constants of the catalog in force with its value, in the unit the catalog
 /// gives it. A PHS program reads a constant from the catalog in force when it runs; the generated code cannot (no
 /// target reads a catalog), so the value is fixed when the code is generated, and [`fixed_constants_header`] says
-/// so in the file. No binding of these names reaches here (the program ran through the interpreter first, which
-/// refuses one), so every identifier with such a name is the constant.
+/// so in the file. Both the static and legacy paths reject rebinding before reaching this pass.
 fn fix_global_constants(program: &Program) -> Result<(Program, Fixed), CodegenError> {
     let mut fixed = Fixed::new();
     let statements =

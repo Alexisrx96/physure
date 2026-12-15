@@ -1,8 +1,9 @@
 //! Resolve lexical identities before emitting any target syntax. The cloned tree
 //! retains PHS grouping, argument order and short-circuit expression boundaries.
-use super::{names::Scope, CodegenError, Target};
+use super::{names::Scope, CodegenError, ExportSpec, Target};
 use crate::ast::*;
 use crate::parser::{parse_phs_with_spans, IdentifierSpan};
+use crate::symbolic::{Node, SymbolicParser};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug)]
@@ -388,4 +389,345 @@ impl Resolver<'_> {
             text.replace_range(range, &name);
         }
     }
+}
+
+fn problem(line: usize, message: impl std::fmt::Display) -> CodegenError {
+    CodegenError::Generic(format!("line {line}: {message}"))
+}
+
+// A callable uses the caller's quantities in place of the selected declarations.
+// Resolve these before removing anything, so duplicate assignments cannot silently
+// change which initializer was selected.
+fn validate_export(program: &Program, spec: &ExportSpec) -> Result<(), CodegenError> {
+    let mut scope = Scope::new(&Target::Python);
+    if spec.function.is_empty()
+        || !spec
+            .function
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        || scope.allocate(&Target::Python, std::slice::from_ref(&spec.function))[0] != spec.function
+    {
+        return Err(CodegenError::Generic(format!(
+            "invalid Python function name '{}'",
+            spec.function
+        )));
+    }
+    let mut inputs = HashSet::new();
+    if spec.inputs.is_empty() {
+        return Err(CodegenError::Generic("missing callable inputs".into()));
+    }
+    for name in &spec.inputs {
+        if name.is_empty() || !inputs.insert(name) {
+            return Err(CodegenError::Generic(format!(
+                "empty or duplicate input '{name}'"
+            )));
+        }
+    }
+    let mut assigned = HashSet::new();
+    let mut non_quantity = HashSet::new();
+    for (i, stmt) in program.statements.iter().enumerate() {
+        let line = program.lines.get(i).copied().unwrap_or_default();
+        match stmt {
+            Statement::Assignment(a) if a.decorators.is_empty() => {
+                if !assigned.insert(&a.name) && inputs.contains(&a.name) {
+                    return Err(problem(line, format!("ambiguous input '{}'", a.name)));
+                }
+                let is_non_quantity = matches!(a.value, Expr::Str(_))
+                    || super::is_definitely_bool(&a.value, &non_quantity);
+                if is_non_quantity {
+                    non_quantity.insert(a.name.clone());
+                } else {
+                    non_quantity.remove(&a.name);
+                }
+                if (inputs.contains(&a.name) || a.name == spec.result) && is_non_quantity {
+                    return Err(problem(line, format!("'{}' must be a quantity", a.name)));
+                }
+            }
+            Statement::Expr(Expr::FunctionCall { name, .. })
+                if matches!(name.as_str(), "assert" | "exact_assert") => {}
+            _ => return Err(problem(line, "unsupported statement in Python callable")),
+        }
+    }
+    for name in spec.inputs.iter().chain(std::iter::once(&spec.result)) {
+        if !assigned.contains(name) {
+            return Err(CodegenError::Generic(format!(
+                "missing assignment for '{name}'"
+            )));
+        }
+    }
+    Ok(())
+}
+
+type Equation = (Node, Node);
+
+#[derive(Default)]
+struct StaticScript {
+    equations: HashMap<String, Equation>,
+    signatures: HashMap<String, Vec<String>>,
+    functions: Vec<FunctionDefNode>,
+    values: HashSet<String>,
+    solvers: HashSet<String>,
+}
+
+fn literal_equation(text: &str, line: usize) -> Result<Option<Equation>, CodegenError> {
+    if !text.contains('=') {
+        return Ok(None);
+    }
+    if text.contains(['{', '}']) {
+        return Err(problem(
+            line,
+            "unsupported dynamic equation with interpolation",
+        ));
+    }
+    SymbolicParser::parse_equation_str(text)
+        .map_err(|e| problem(line, format!("unsupported equation: {e}")))
+}
+
+impl StaticScript {
+    // Only literal algebra enters the symbolic parser. Never resolve an unknown
+    // equation by running its producer, even when the other operand is literal.
+    fn equation(&self, expr: &Expr, line: usize) -> Result<Option<Equation>, CodegenError> {
+        match expr {
+            Expr::Str(text) => literal_equation(text, line),
+            Expr::FunctionCall { name, args, kwargs }
+                if self.solvers.contains(name) || name == "solve" =>
+            {
+                let unsupported = || {
+                    problem(
+                        line,
+                        "unsupported dynamic equation: solve needs a literal equation and target",
+                    )
+                };
+                let [source, Expr::Str(symbol)] = args.as_slice() else {
+                    return Err(unsupported());
+                };
+                if !kwargs.is_empty() || symbol.contains(['{', '}']) {
+                    return Err(unsupported());
+                }
+                let (lhs, rhs) = match source {
+                    Expr::Identifier(id) => self.equations.get(id).cloned(),
+                    Expr::Str(text) => literal_equation(text, line)?,
+                    _ => None,
+                }
+                .ok_or_else(unsupported)?;
+                let expression = Node::Sub(Box::new(lhs), Box::new(rhs));
+                let solution = expression
+                    .solve_equation(symbol)
+                    .map_err(|e| problem(line, e))?;
+                // With all variables bound the interpreter would compute a
+                // quantity immediately. Emitting a function would drop that value.
+                let mut symbols = HashSet::new();
+                solution.free_symbols(&mut symbols);
+                let mut unbound = false;
+                for name in symbols {
+                    if !self.values.contains(&name)
+                        && !crate::globals::is_global(&name).map_err(|e| problem(line, e))?
+                    {
+                        unbound = true;
+                        break;
+                    }
+                }
+                if !unbound {
+                    return Err(problem(
+                        line,
+                        "unsupported dynamic equation: solve would evaluate a bound expression",
+                    ));
+                }
+                Ok(Some((Node::Symbol(symbol.clone()), solution)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn check_expr(
+        &self,
+        expr: &Expr,
+        line: usize,
+        locals: &mut Vec<String>,
+        interpolated: bool,
+    ) -> Result<(), CodegenError> {
+        match expr {
+            Expr::Identifier(id) => {
+                if self.equations.contains_key(id) {
+                    return Err(problem(
+                        line,
+                        format!("unsupported dynamic equation reference '{id}'"),
+                    ));
+                }
+                if !self.values.contains(id) && !locals.contains(id) {
+                    if !crate::globals::is_global(id).map_err(|e| problem(line, e))? {
+                        return Err(problem(line, format!("unbound name '{id}'")));
+                    }
+                    if interpolated {
+                        return Err(problem(
+                            line,
+                            format!("unsupported constant '{id}' in interpolation"),
+                        ));
+                    }
+                }
+            }
+            Expr::BinaryOp { op, left, right } => {
+                self.check_expr(left, line, locals, interpolated)?;
+                if *op != BinaryOp::Convert {
+                    self.check_expr(right, line, locals, interpolated)?;
+                }
+            }
+            Expr::FunctionCall { name, args, kwargs } => {
+                if let ("let", [Expr::Identifier(id), value, body]) =
+                    (name.as_str(), args.as_slice())
+                {
+                    self.check_expr(value, line, locals, interpolated)?;
+                    locals.push(id.clone());
+                    self.check_expr(body, line, locals, interpolated)?;
+                    locals.pop();
+                    return Ok(());
+                }
+                if let Some((lhs, rhs)) = self.equations.get(name) {
+                    if interpolated {
+                        return Err(problem(line, "unsupported equation call in interpolation"));
+                    }
+                    let keys: Vec<_> = kwargs.iter().map(|(k, _)| k.clone()).collect();
+                    let mut needed = HashSet::new();
+                    rhs.free_symbols(&mut needed);
+                    let mut missing = false;
+                    for key in &needed {
+                        if !keys.contains(key)
+                            && !crate::globals::is_global(key).map_err(|e| problem(line, e))?
+                        {
+                            missing = true;
+                        }
+                    }
+                    if !matches!(lhs, Node::Symbol(_))
+                        || !args.is_empty()
+                        || keys.is_empty()
+                        || keys.iter().collect::<HashSet<_>>().len() != keys.len()
+                        || missing
+                        || keys.iter().any(|key| !needed.contains(key))
+                        || self
+                            .signatures
+                            .get(name)
+                            .is_some_and(|order| order != &keys)
+                    {
+                        return Err(problem(
+                            line,
+                            format!("unsupported equation arguments for '{name}'"),
+                        ));
+                    }
+                } else if !kwargs.is_empty() || name == "solve" || self.solvers.contains(name) {
+                    return Err(problem(
+                        line,
+                        format!("unsupported dynamic equation call '{name}'"),
+                    ));
+                } else if super::as_comparison_op(expr).is_none()
+                    && super::as_logical_op(expr).is_none()
+                    && !matches!(name.as_str(), "assert" | "exact_assert")
+                {
+                    return Err(problem(line, format!("unsupported static call '{name}'")));
+                }
+                for arg in args {
+                    self.check_expr(arg, line, locals, interpolated)?;
+                }
+                for (_, arg) in kwargs {
+                    self.check_expr(arg, line, locals, interpolated)?;
+                }
+            }
+            Expr::Str(text) => {
+                for part in super::split_interpolated(text) {
+                    if let super::StrPart::Expr(inner) = part {
+                        self.check_expr(&inner, line, locals, true)?;
+                    }
+                }
+            }
+            Expr::Quantity(q) => super::refuse_literal(q).map_err(|e| problem(line, e))?,
+            Expr::Bool(_) => {}
+            Expr::ForExpr { .. } => return Err(problem(line, "unsupported static comprehension")),
+        }
+        Ok(())
+    }
+
+    fn rewrite(&mut self, expr: &Expr, line: usize) -> Result<Expr, CodegenError> {
+        self.check_expr(expr, line, &mut Vec::new(), false)?;
+        let before = self.functions.len();
+        let result = super::rewrite_equation_calls(
+            expr,
+            &self.equations,
+            &mut self.functions,
+            &mut self.signatures,
+        )
+        .map_err(|e| problem(line, e))?;
+        for f in &self.functions[before..] {
+            if let [Statement::Expr(body)] = f.body_stmts.as_slice() {
+                self.check_expr(body, line, &mut f.params.clone(), false)?;
+            }
+        }
+        Ok(result)
+    }
+}
+
+pub(super) fn static_program(
+    program: &Program,
+    export: Option<&ExportSpec>,
+) -> Result<Program, CodegenError> {
+    if let Some(spec) = export {
+        validate_export(program, spec)?;
+    }
+    let mut state = StaticScript::default();
+    let mut statements = Vec::new();
+    let mut lines = Vec::new();
+    for (i, stmt) in program.statements.iter().enumerate() {
+        let line = program.lines.get(i).copied().unwrap_or_default();
+        crate::globals::refuse_global_bindings(stmt, &|_| None).map_err(|e| problem(line, e))?;
+        let output = match stmt {
+            Statement::Import(node) if node.path == "calc" => {
+                match &node.specifier {
+                    ImportSpecifier::Symbols(syms) if syms.iter().all(|s| s.name == "solve") => {
+                        state.solvers.extend(
+                            syms.iter()
+                                .map(|s| s.alias.clone().unwrap_or_else(|| s.name.clone())),
+                        );
+                    }
+                    ImportSpecifier::Wildcard => {
+                        state.solvers.insert("solve".into());
+                    }
+                    _ => return Err(problem(line, "unsupported static import")),
+                }
+                continue;
+            }
+            Statement::Assignment(a) if a.decorators.is_empty() => {
+                if state.equations.contains_key(&a.name) || state.solvers.contains(&a.name) {
+                    return Err(problem(line, format!("cannot rebind '{}'", a.name)));
+                }
+                if export.is_some_and(|e| e.inputs.contains(&a.name)) {
+                    state.values.insert(a.name.clone());
+                    continue;
+                }
+                if let Some(equation) = state.equation(&a.value, line)? {
+                    if export.is_some() || state.values.contains(&a.name) {
+                        return Err(problem(line, "unsupported equation binding"));
+                    }
+                    state.equations.insert(a.name.clone(), equation);
+                    continue;
+                }
+                let value = state.rewrite(&a.value, line)?;
+                state.values.insert(a.name.clone());
+                Statement::Assignment(AssignmentNode { value, ..a.clone() })
+            }
+            Statement::Expr(expr) => Statement::Expr(state.rewrite(expr, line)?),
+            _ => return Err(problem(line, "unsupported static statement")),
+        };
+        statements.push(output);
+        lines.push(line);
+    }
+    let mut all_lines = vec![0; state.functions.len()];
+    all_lines.extend(lines);
+    let mut all = state
+        .functions
+        .into_iter()
+        .map(Statement::FunctionDef)
+        .collect::<Vec<_>>();
+    all.extend(statements);
+    Ok(Program {
+        statements: all,
+        lines: all_lines,
+    })
 }
