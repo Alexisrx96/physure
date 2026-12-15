@@ -6,6 +6,8 @@ pub struct RustTranspiler;
 
 impl CodeGenerator for RustTranspiler {
     fn generate_program(&self, program: &Program) -> Result<String, CodegenError> {
+        let lowered = super::lower::lower(program, &super::Target::Rust)?;
+        let program = &lowered.program;
         // The stamped version tracks this crate's own version so the banner cannot
         // drift away from the compiler that actually produced the file.
         let mut code = String::from(concat!(
@@ -24,7 +26,9 @@ impl CodeGenerator for RustTranspiler {
                 }
                 Statement::Assignment(node) => {
                     main_statements.push(format!("    {}", self.generate_assignment(node, &mut main_declared_vars, &mut known_bools)?));
-                    main_statements.push(format!("    println!(\"{}: {{}}\", {});", node.name, node.name));
+                    if let Some(label) = lowered.label(&node.name) {
+                        main_statements.push(format!("    println!(\"{}: {{}}\", {});", label, node.name));
+                    }
                 }
                 Statement::Expr(expr) => {
                     match super::as_assert_call(expr, &known_bools) {
@@ -160,12 +164,22 @@ impl RustTranspiler {
         } else {
             known_bools.remove(&node.name);
         }
-        let value = self.generate_expr(&node.value)?;
+        let value = self.owned_expr(&node.value)?;
         if declared_vars.contains(&node.name) {
             Ok(format!("{} = {};", node.name, value))
         } else {
             declared_vars.insert(node.name.clone());
             Ok(format!("let mut {} = {};", node.name, value))
+        }
+    }
+
+    // PHS assignment and argument passing leave the source binding usable.
+    // Arithmetic already borrows its operands. Only copy a named value when
+    // passing ownership to the target, never an expression that creates one.
+    fn owned_expr(&self, expr: &Expr) -> Result<String, CodegenError> {
+        match expr {
+            Expr::Identifier(name) => Ok(format!("{name}.clone()")),
+            _ => self.generate_expr(expr),
         }
     }
 
@@ -201,7 +215,7 @@ impl RustTranspiler {
             }
         }
         Ok(if args.is_empty() {
-            format!("{:?}.to_string()", fmt)
+            format!("{:?}.to_string()", text)
         } else {
             format!("format!({:?}, {})", fmt, args.join(", "))
         })
@@ -232,14 +246,20 @@ impl RustTranspiler {
 
     fn power_expr(&self, left_code: &str, right: &Expr) -> Result<String, CodegenError> {
         if let Expr::Quantity(q) = right {
-            if q.magnitude.fract() == 0.0 {
+            if q.magnitude.fract() == 0.0 && (i32::MIN as f64..=i32::MAX as f64).contains(&q.magnitude) {
                 return Ok(format!("{}.powi({}).unwrap()", left_code, q.magnitude as i32));
             }
+            return Ok(format!("{}.powf({:?}).unwrap()", left_code, q.magnitude));
         }
-        Ok(format!("{}.powf({}).unwrap()", left_code, self.generate_expr(right)?))
+        Ok(format!("{}.powf(({}).value.mean()).unwrap()", left_code, self.generate_expr(right)?))
     }
 
     fn call_expr(&self, expr: &Expr, name: &str, args: &[Expr], kwargs: &[(String, Expr)]) -> Result<String, CodegenError> {
+        if let ("let", [Expr::Identifier(bound), value, body]) = (name, args) {
+            let value = self.owned_expr(value)?;
+            let body = self.owned_expr(body)?;
+            return Ok(format!("{{ let {bound} = {value}; {body} }}"));
+        }
         if let Some((op_sym, l, r)) = super::as_comparison_op(expr) {
             let l_str = self.generate_expr(l)?;
             let r_str = self.generate_expr(r)?;
@@ -254,7 +274,7 @@ impl RustTranspiler {
             return super::c_logical_expr(logical, |e| self.generate_expr(e));
         }
         super::refuse_unsupported_call("Rust", name, args, kwargs)?;
-        let arg_codes = args.iter().map(|a| self.generate_expr(a)).collect::<Result<Vec<_>, _>>()?;
+        let arg_codes = args.iter().map(|a| self.owned_expr(a)).collect::<Result<Vec<_>, _>>()?;
         Ok(format!("{}({})", name, arg_codes.join(", ")))
     }
 

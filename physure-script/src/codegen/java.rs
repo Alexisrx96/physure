@@ -1,5 +1,5 @@
 use crate::ast::{AssignmentNode, BinaryOp, Expr, FunctionDefNode, Program, Statement};
-use crate::codegen::{push_block_lines, refuse_unsupported_call, snake_to_camel, terminate_statement, CodeGenerator, CodegenError};
+use crate::codegen::{push_block_lines, refuse_unsupported_call, terminate_statement, CodeGenerator, CodegenError};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 
@@ -51,7 +51,8 @@ pub fn validate_class_name(name: &str) -> Result<(), CodegenError> {
 impl CodeGenerator for JavaTranspiler {
     fn generate_program(&self, program: &Program) -> Result<String, CodegenError> {
         validate_class_name(&self.class_name)?;
-        JavaEmitter::default().emit(program, &self.class_name)
+        let lowered = super::lower::lower(program, &super::Target::JavaWithClass(self.class_name.clone()))?;
+        JavaEmitter::default().emit(&lowered, &self.class_name)
     }
 }
 
@@ -62,7 +63,8 @@ struct JavaEmitter {
 }
 
 impl JavaEmitter {
-    fn emit(&self, program: &Program, class_name: &str) -> Result<String, CodegenError> {
+    fn emit(&self, lowered: &super::lower::LoweredProgram, class_name: &str) -> Result<String, CodegenError> {
+        let program = &lowered.program;
         let mut functions = Vec::new();
         let mut main_stmts = Vec::new();
         let mut main_declared_vars = HashSet::new();
@@ -75,8 +77,9 @@ impl JavaEmitter {
                 }
                 Statement::Assignment(node) => {
                     main_stmts.push(self.generate_java_assignment(node, "        ", &mut main_declared_vars, &mut known_bool_vars)?);
-                    let var_name = snake_to_camel(&node.name);
-                    main_stmts.push(format!("        System.out.println(\"{}: \" + {});", node.name, var_name));
+                    if let Some(label) = lowered.label(&node.name) {
+                        main_stmts.push(format!("        System.out.println(\"{}: \" + {});", label, node.name));
+                    }
                 }
                 Statement::Expr(expr) => {
                     match super::as_assert_call(expr, &known_bool_vars) {
@@ -140,7 +143,7 @@ impl JavaEmitter {
         known_bool_vars: &mut HashSet<String>,
     ) -> Result<String, CodegenError> {
         let val = self.generate_expr(&node.value)?;
-        let var_name = snake_to_camel(&node.name);
+        let var_name = node.name.clone();
         let is_reassign = declared_vars.contains(&var_name);
         let is_bool_now = super::is_definitely_bool(&node.value, known_bool_vars);
 
@@ -171,14 +174,14 @@ impl JavaEmitter {
     fn generate_function_def_stmt(&self, f: &FunctionDefNode) -> Result<String, CodegenError> {
         self.imports.borrow_mut().insert("Quantity");
         let mut out = String::new();
-        out.push_str(&format!("    public static Quantity {}(", snake_to_camel(&f.name)));
-        let params: Vec<String> = f.params.iter().map(|p| format!("Quantity {}", snake_to_camel(p))).collect();
+        out.push_str(&format!("    public static Quantity {}(", f.name));
+        let params: Vec<String> = f.params.iter().map(|p| format!("Quantity {}", p)).collect();
         out.push_str(&params.join(", "));
         out.push_str(") {\n");
         let mut fn_declared_vars = HashSet::new();
         let mut fn_known_bool_vars: HashSet<String> = HashSet::new();
         for p in &f.params {
-            fn_declared_vars.insert(snake_to_camel(p));
+            fn_declared_vars.insert(p.clone());
         }
         let last_idx = f.body_stmts.len().saturating_sub(1);
         for (i, stmt) in f.body_stmts.iter().enumerate() {
@@ -219,7 +222,7 @@ impl JavaEmitter {
         let mut pieces = Vec::new();
         for (i, part) in parts.iter().enumerate() {
             match part {
-                super::StrPart::Text(t) => pieces.push(format!("{:?}", t)),
+                super::StrPart::Text(t) => pieces.push(super::quoted_string(t)?),
                 super::StrPart::Expr(e) => {
                     // The chain has to start from a String, or `+` between two
                     // numbers would add them instead of concatenating.
@@ -239,6 +242,11 @@ impl JavaEmitter {
     }
 
     fn call_expr(&self, expr: &Expr, name: &str, args: &[Expr], kwargs: &[(String, Expr)]) -> Result<String, CodegenError> {
+        if let ("let", [Expr::Identifier(bound), value, body]) = (name, args) {
+            let value = self.generate_expr(value)?;
+            let body = self.generate_expr(body)?;
+            return Ok(format!("java.util.Optional.of({value}).map({bound} -> {body}).get()"));
+        }
         if let Some((op_sym, l, r)) = super::as_comparison_op(expr) {
             let (l_str, r_str) = (self.generate_expr(l)?, self.generate_expr(r)?);
             if super::both_definitely_bool(l, r) {
@@ -251,7 +259,7 @@ impl JavaEmitter {
         }
         refuse_unsupported_call("Java", name, args, kwargs)?;
         let arg_strs = args.iter().map(|a| self.generate_expr(a)).collect::<Result<Vec<_>, _>>()?;
-        Ok(format!("{}({})", snake_to_camel(name), arg_strs.join(", ")))
+        Ok(format!("{}({})", name, arg_strs.join(", ")))
     }
 
     /// An expression statement: an `assert` call becomes the check it stands for.
@@ -292,7 +300,7 @@ impl JavaEmitter {
         match expr {
             Expr::Str(text) => self.string_expr(text),
             Expr::Bool(b) => Ok(if *b { "true" } else { "false" }.to_string()),
-            Expr::Identifier(id) => Ok(snake_to_camel(id)),
+            Expr::Identifier(id) => Ok(id.clone()),
             Expr::Quantity(q) => {
                 self.imports.borrow_mut().insert("Quantity");
                 quantity_expr(q)
@@ -301,7 +309,7 @@ impl JavaEmitter {
             Expr::FunctionCall { name, args, kwargs } => self.call_expr(expr, name, args, kwargs),
             Expr::ForExpr { var, iterable, body } => {
                 let it_str = self.generate_expr(iterable)?;
-                let var_str = snake_to_camel(var);
+                let var_str = var.clone();
                 let body_str = self.generate_expr(body)?;
                 Ok(format!("({}).stream().map({} -> {}).collect(java.util.stream.Collectors.toList())", it_str, var_str, body_str))
             }
@@ -399,7 +407,7 @@ mod tests {
 
     #[test]
     fn test_transpile_function_def() {
-        let transpiler = JavaEmitter::default();
+        let transpiler = JavaTranspiler::default();
         let func = Statement::FunctionDef(FunctionDefNode {
             name: "kinetic_energy".to_string(),
             params: vec!["m".to_string(), "v".to_string()],
@@ -415,7 +423,7 @@ mod tests {
             scope: None,
         });
         
-        let result = transpiler.generate_statement(&func, &mut HashSet::new(), &mut HashSet::new()).unwrap();
+        let result = transpiler.generate_program(&Program { statements: vec![func], lines: vec![1] }).unwrap();
         assert!(result.contains("public static Quantity kineticEnergy(Quantity m, Quantity v)"));
         assert!(result.contains("return m.multiply(v);"));
     }

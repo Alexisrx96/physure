@@ -87,7 +87,7 @@ y = x: .2f", Target::Python).contains("format(x, \".2f\")"));
     assert!(emit("x = 3.14159
 y = x: .2f", Target::Java).contains("format(x, \".2f\")"));
     assert!(emit("x = 3.14159
-y = x: .2f", Target::Rust).contains("format(x, \".2f\""));
+y = x: .2f", Target::Rust).contains("format(x.clone(), \".2f\""));
     // the Python generator used to quote any second argument: `format(x, "s1")`
     assert!(emit("x = 3.14159
 s1 = \".2f\"

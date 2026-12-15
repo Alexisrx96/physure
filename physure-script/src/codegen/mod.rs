@@ -23,6 +23,8 @@ pub trait CodeGenerator {
     fn generate_program(&self, program: &Program) -> Result<String, CodegenError>;
 }
 
+pub mod lower;
+mod names;
 pub mod python;
 pub mod rust;
 pub mod java;
@@ -45,7 +47,6 @@ pub fn transpile(program: &Program, target: Target) -> Result<String, CodegenErr
     if let Target::JavaWithClass(name) = &target {
         java::validate_class_name(name)?;
     }
-    let program = &inline_bindings_program(program);
     // running the program here also refuses one that binds `pi` or a constant of the catalog, as PHS does
     let compiled = compile_equations_to_functions(program)?;
     let (compiled, fixed) = fix_global_constants(&compiled)?;
@@ -126,7 +127,7 @@ fn fix_in_expr(expr: &Expr, fixed: &mut Fixed) -> Result<Expr, CodegenError> {
         Expr::BinaryOp { op, left, right } => Expr::BinaryOp {
             op: *op,
             left: Box::new(fix_in_expr(left, fixed)?),
-            right: Box::new(fix_in_expr(right, fixed)?),
+            right: if *op == BinaryOp::Convert { right.clone() } else { Box::new(fix_in_expr(right, fixed)?) },
         },
         Expr::FunctionCall { name, args, kwargs } => {
             let args = args.iter().map(|a| fix_in_expr(a, fixed)).collect::<Result<Vec<_>, _>>()?;
@@ -167,101 +168,10 @@ fn global_constant_literal(name: &str, fixed: &mut Fixed) -> Result<Option<Expr>
     }
 }
 
-/// Rewrites the `let(name, value, body)` that a `where` clause desugars to by substituting the
-/// value into the body. None of the targets (rust, python, java, js, ts) has a binding form that works in expression
-/// position, so the call used to be emitted verbatim and the generated file did not compile.
-/// The substitution is exact: PHS expressions are pure and nothing inside a body can rebind a
-/// name, so the only cost is repeating the value when the body uses it more than once.
-fn inline_bindings(expr: &Expr) -> Expr {
-    match expr {
-        Expr::FunctionCall { name, args, kwargs } => {
-            if name == "let" && kwargs.is_empty() && args.len() == 3 {
-                if let Expr::Identifier(bound) = &args[0] {
-                    let value = inline_bindings(&args[1]);
-                    // Expanding the body first means an inner binding of the same name is
-                    // already gone by the time the outer one substitutes, so shadowing works
-                    // without tracking scopes here.
-                    let body = inline_bindings(&args[2]);
-                    return substitute(&body, bound, &value);
-                }
-            }
-            Expr::FunctionCall {
-                name: name.clone(),
-                args: args.iter().map(inline_bindings).collect(),
-                kwargs: kwargs.iter().map(|(k, v)| (k.clone(), inline_bindings(v))).collect(),
-            }
-        }
-        Expr::BinaryOp { op, left, right } => Expr::BinaryOp {
-            op: *op,
-            left: Box::new(inline_bindings(left)),
-            right: Box::new(inline_bindings(right)),
-        },
-        Expr::Quantity(_) | Expr::Identifier(_) | Expr::Str(_) | Expr::Bool(_) => expr.clone(),
-        Expr::ForExpr { var, iterable, body } => Expr::ForExpr {
-            var: var.clone(),
-            iterable: Box::new(inline_bindings(iterable)),
-            body: Box::new(inline_bindings(body)),
-        },
-    }
-}
-
-fn substitute(expr: &Expr, name: &str, value: &Expr) -> Expr {
-    match expr {
-        Expr::Identifier(id) if id == name => value.clone(),
-        Expr::FunctionCall { name: called, args, kwargs } => Expr::FunctionCall {
-            name: called.clone(),
-            args: args.iter().map(|a| substitute(a, name, value)).collect(),
-            kwargs: kwargs.iter().map(|(k, v)| (k.clone(), substitute(v, name, value))).collect(),
-        },
-        Expr::BinaryOp { op, left, right } => Expr::BinaryOp {
-            op: *op,
-            left: Box::new(substitute(left, name, value)),
-            right: Box::new(substitute(right, name, value)),
-        },
-        Expr::ForExpr { var, iterable, body } => Expr::ForExpr {
-            var: var.clone(),
-            iterable: Box::new(substitute(iterable, name, value)),
-            body: if var == name {
-                body.clone()
-            } else {
-                Box::new(substitute(body, name, value))
-            },
-        },
-        other => other.clone(),
-    }
-}
-
-fn inline_bindings_stmt(stmt: &Statement) -> Statement {
-    match stmt {
-        Statement::Assignment(node) => Statement::Assignment(AssignmentNode {
-            name: node.name.clone(),
-            value: inline_bindings(&node.value),
-            decorators: node.decorators.clone(),
-        }),
-        Statement::Expr(e) => Statement::Expr(inline_bindings(e)),
-        Statement::Return(e) => Statement::Return(inline_bindings(e)),
-        Statement::GuardReturn { cond, value } => Statement::GuardReturn {
-            cond: inline_bindings(cond),
-            value: inline_bindings(value),
-        },
-        Statement::FunctionDef(def) => Statement::FunctionDef(FunctionDefNode {
-            body_stmts: def.body_stmts.iter().map(inline_bindings_stmt).collect(),
-            ..def.clone()
-        }),
-        Statement::While { cond, body, body_lines } => Statement::While {
-            cond: inline_bindings(cond),
-            body: body.iter().map(inline_bindings_stmt).collect(),
-            body_lines: body_lines.clone(),
-        },
-        other => other.clone(),
-    }
-}
-
-fn inline_bindings_program(program: &Program) -> Program {
-    Program {
-        statements: program.statements.iter().map(inline_bindings_stmt).collect(),
-        lines: program.lines.clone(),
-    }
+/// JSON string escapes are valid in Python and Java, including control
+/// characters for which Rust's debug format uses incompatible braced escapes.
+fn quoted_string(text: &str) -> Result<String, CodegenError> {
+    serde_json::to_string(text).map_err(|e| CodegenError::Generic(e.to_string()))
 }
 
 /// One piece of a string literal after `{expr}` interpolation has been read out of it.
@@ -285,10 +195,10 @@ pub(crate) fn split_interpolated(text: &str) -> Vec<StrPart> {
             lit.push('{');
             break;
         };
-        let inner = rest[..end].trim();
+        let inner = &rest[..end];
         rest = &rest[end + 1..];
 
-        let parsed = crate::parse_phs(inner)
+        let parsed = crate::parse_phs(inner.trim())
             .ok()
             .and_then(|p| match p.statements.into_iter().next() {
                 Some(Statement::Expr(e)) => Some(e),
@@ -338,26 +248,6 @@ pub(crate) fn refuse_literal(q: &QuantityNode) -> Result<(), CodegenError> {
         )));
     }
     Ok(())
-}
-
-/// Converts a PHS `snake_case` identifier to `camelCase`, the identifier casing shared
-/// by every target whose ecosystem convention is camelCase (Java, JS, TS).
-pub(crate) fn snake_to_camel(s: &str) -> String {
-    let mut result = String::new();
-    let mut capitalize_next = false;
-    for (i, c) in s.chars().enumerate() {
-        if c == '_' {
-            capitalize_next = true;
-        } else {
-            if capitalize_next && i > 0 {
-                result.push(c.to_ascii_uppercase());
-            } else {
-                result.push(c);
-            }
-            capitalize_next = false;
-        }
-    }
-    result
 }
 
 pub fn expr_to_phs_string(expr: &Expr) -> String {
@@ -713,7 +603,8 @@ fn compile_equations_to_functions(program: &Program) -> Result<Program, CodegenE
     let mut signatures: HashMap<String, Vec<String>> = HashMap::new();
     let mut statements = Vec::with_capacity(program.statements.len());
 
-    for stmt in &program.statements {
+    let mut lines = Vec::new();
+    for (i, stmt) in program.statements.iter().enumerate() {
         let value = interp
             .run_statement(stmt)
             .map_err(|e| CodegenError::Generic(e.to_string()))?;
@@ -725,6 +616,7 @@ fn compile_equations_to_functions(program: &Program) -> Result<Program, CodegenE
             }
         }
 
+        lines.push(program.lines.get(i).copied().unwrap_or_default());
         statements.push(match stmt {
             Statement::Assignment(node) => Statement::Assignment(AssignmentNode {
                 name: node.name.clone(),
@@ -738,9 +630,11 @@ fn compile_equations_to_functions(program: &Program) -> Result<Program, CodegenE
         });
     }
 
+    let mut all_lines = vec![0; functions.len()];
+    all_lines.extend(lines);
     let mut all_statements: Vec<Statement> = functions.into_iter().map(Statement::FunctionDef).collect();
     all_statements.extend(statements);
-    Ok(Program { statements: all_statements, lines: vec![] })
+    Ok(Program { statements: all_statements, lines: all_lines })
 }
 
 /// Replaces `name(k1 = v1, k2 = v2)` calls to a tracked equation with a plain positional
@@ -839,7 +733,7 @@ mod const_fold_tests {
     /// A `where` clause desugars to `let(name, value, body)`, which every target used to
     /// emit verbatim as a call to a function that does not exist anywhere.
     #[test]
-    fn where_bindings_are_inlined_instead_of_emitted_as_a_let_call() {
+    fn where_bindings_are_evaluated_once_in_dependency_order() {
         let program =
             crate::parser::parse_phs("doubled = a + b where a = 2.0 m, b = a * 3.0").unwrap();
 
@@ -856,12 +750,12 @@ mod const_fold_tests {
                 Target::JavaScript | Target::TypeScript => {
                     assert_eq!(
                         code.matches("new Quantity(2, \"m\")").count(),
-                        2,
+                        1,
                         "{name} lost a binding:\n{code}"
                     );
                 }
                 _ => {
-                    assert_eq!(code.matches("2.0").count(), 2, "{name} lost a binding:\n{code}");
+                    assert_eq!(code.matches("2.0").count(), 1, "{name} lost a binding:\n{code}");
                 }
             }
         }
@@ -876,22 +770,22 @@ mod const_fold_tests {
 
         let rust_code = transpile(&program, Target::Rust).unwrap();
         assert!(rust_code.contains("pub fn eq5("));
-        assert!(rust_code.contains("&(V) / &(I)"));
+        assert!(rust_code.contains("&(v) / &(i)"));
         assert!(!rust_code.contains("3.937"));
 
         let java_code = transpile(&program, Target::Java).unwrap();
         assert!(java_code.contains("static Quantity eq5("));
-        assert!(java_code.contains("V.divide(I)"));
+        assert!(java_code.contains("v.divide(i)"));
         assert!(!java_code.contains("3.937"));
 
         let js_code = transpile(&program, Target::JavaScript).unwrap();
         assert!(js_code.contains("function eq5("));
-        assert!(js_code.contains("V.divide(I)"));
+        assert!(js_code.contains("v.divide(i)"));
         assert!(!js_code.contains("3.937"));
 
         let ts_code = transpile(&program, Target::TypeScript).unwrap();
-        assert!(ts_code.contains("function eq5(I: Quantity, V: Quantity): Quantity"));
-        assert!(ts_code.contains("V.divide(I)"));
+        assert!(ts_code.contains("function eq5(i: Quantity, v: Quantity): Quantity"));
+        assert!(ts_code.contains("v.divide(i)"));
         assert!(!ts_code.contains("3.937"));
     }
 
@@ -969,15 +863,15 @@ mod const_fold_tests {
     }
 
     #[test]
-    fn test_for_expr_inlining_and_shadowing() {
+    fn test_for_expr_binding_and_shadowing() {
         let program = crate::parser::parse_phs(
             "items = vector(1, 2, 3, 4)\nres = (for x in items { x + y }) where y = 10.0",
         )
         .unwrap();
 
         let code = transpile(&program, Target::Python).unwrap();
-        assert!(!code.contains("let("), "let should be inlined: {code}");
-        assert!(code.contains("10.0"), "y should be substituted with 10.0: {code}");
+        assert!(!code.contains("let("), "expected a local binding: {code}");
+        assert!(code.contains("10.0"), "y should be initialized to 10.0: {code}");
     }
 }
 
