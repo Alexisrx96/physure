@@ -5,7 +5,8 @@ From the repository root, using a fresh output directory per invocation:
       --target python --profile legacy-script --out target/quality/python
   python scripts/codegen_quality.py check --bundle target/quality/python --stage source
 
-This is the capture and integrity gate only. No style or runtime pass is implied.
+Java source checks also require --java-jar and --java-tools (see tests/codegen/java).
+Other targets and runtime checks verify capture integrity only.
 """
 
 import argparse
@@ -15,6 +16,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -211,7 +213,90 @@ def verify(root: Path, record: dict) -> None:
             raise ValueError("generated file digest mismatch")
 
 
-def check(bundle: Path, stage: str) -> None:
+JAVA_POLICY = POLICY / "java"
+
+
+def java_tools(directory: Path) -> dict[str, Path]:
+    pins = tomllib.loads((JAVA_POLICY / "tools.toml").read_text(encoding="utf-8"))
+    tools = {}
+    for name, pin in pins.items():
+        path = directory / pin["url"].rsplit("/", 1)[1]
+        if digest(path.read_bytes()) != pin["sha256"]:
+            raise ValueError(f"unexpected tool digest: {path}")
+        tools[name] = path
+    return tools
+
+
+def java_source(sources: list[Path], jar: Path, directory: Path) -> dict:
+    """Run read-only checks on the delivered sources. Class files stay in scratch."""
+    if not sources:
+        raise ValueError("no Java files to check")
+    tools = java_tools(directory)
+    config = JAVA_POLICY / "checkstyle.xml"
+    javac = version("javac", "-version")
+    if not re.match(r"javac 21(?:\.|$)", javac):
+        raise ValueError(f"Java checks require JDK 21, got {javac}")
+
+    def hashes():
+        return {str(path): digest(path.read_bytes()) for path in sources}
+
+    original = hashes()
+    checks = {}
+    with tempfile.TemporaryDirectory(prefix="physure-javac-") as classes:
+        commands = {
+            "format": [
+                "java",
+                "-jar",
+                tools["format"],
+                "--aosp",
+                "--dry-run",
+                "--set-exit-if-changed",
+            ],
+            "lint": ["java", "-jar", tools["lint"], "-c", config],
+            "compile": [
+                "javac",
+                "--release",
+                "8",
+                "-encoding",
+                "UTF-8",
+                "-Xlint:all,-options",
+                "-Werror",
+                "-proc:none",
+                "-cp",
+                jar,
+                "-d",
+                classes,
+            ],
+        }
+        for name, command in commands.items():
+            run = subprocess.run([*command, *sources], capture_output=True, timeout=90)
+            if hashes() != original:
+                raise ValueError(f"{name} changed a generated source file")
+            checks[name] = {
+                "exit": run.returncode,
+                "diagnostic": (run.stdout + run.stderr)
+                .decode("utf-8", errors="replace")
+                .strip(),
+            }
+    return {
+        "status": "failed" if any(c["exit"] for c in checks.values()) else "passed",
+        "javac": javac,
+        "jar_sha256": digest(jar.read_bytes()),
+        "config_sha256": digest(config.read_bytes()),
+        "tools": tomllib.loads(
+            (JAVA_POLICY / "tools.toml").read_text(encoding="utf-8")
+        ),
+        "files": original,
+        "checks": checks,
+    }
+
+
+def check(
+    bundle: Path,
+    stage: str,
+    java_jar: Path | None = None,
+    java_tools_dir: Path | None = None,
+) -> None:
     records = sorted(bundle.glob("*/evidence.json"))
     if not records:
         raise ValueError("empty bundle")
@@ -219,6 +304,8 @@ def check(bundle: Path, stage: str) -> None:
     if {path.parent.name for path in records} != fixtures.keys():
         raise ValueError("incomplete or unexpected fixture set")
     identity = None
+    failures = []
+    sources = []
     for path in records:
         record = json.loads(path.read_text(encoding="utf-8"))
         current = tuple(
@@ -245,7 +332,31 @@ def check(bundle: Path, stage: str) -> None:
             or digest((POLICY / case.source).read_bytes()) != record["input_sha256"]
         ):
             raise ValueError("fixture or policy mismatch")
+        if record["status"] not in SUCCESS:
+            failures.append(f"{case.id}: {record['status']}")
+            continue
         verify(path.parent, record)
+        if record["status"] == "captured":
+            sources.append(path.parent / record["output"])
+
+    if record["target"] == "java" and stage == "source" and sources:
+        if java_jar is None or java_tools_dir is None:
+            raise ValueError("Java source checks require --java-jar and --java-tools")
+        report = java_source(sources, java_jar, java_tools_dir)
+        report["revision"] = record["revision"]
+        report["source_status"] = report["status"]
+        report["generation_failures"] = failures.copy()
+        if failures:
+            report["status"] = "failed"
+        (bundle / "java-source.json").write_text(
+            json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        print(f"Java source checks ({len(sources)}): {report['source_status']}")
+        for name, result in report["checks"].items():
+            if result["exit"]:
+                failures.append(f"{name}: {result['diagnostic']}")
+    if failures:
+        raise ValueError("; ".join(failures))
     print(f"{stage} preflight: {len(records)} records verified (integrity only)")
 
 
@@ -290,12 +401,18 @@ def main():
     generate.add_argument("--target", required=True, choices=EXTENSIONS)
     generate.add_argument("--profile", required=True, choices=PROFILES)
     generate.add_argument("--out", required=True, type=Path)
-    validate = commands.add_parser("check", help="verify captured bytes only")
+    validate = commands.add_parser(
+        "check", help="verify captured bytes and Java source quality"
+    )
     validate.add_argument("--bundle", required=True, type=Path)
     validate.add_argument("--stage", required=True, choices=("source", "runtime"))
+    validate.add_argument("--java-jar", type=Path, help="packaged Physure JAR")
+    validate.add_argument(
+        "--java-tools", type=Path, help="directory containing pinned tool JARs"
+    )
     args = parser.parse_args()
     if args.action == "check":
-        check(args.bundle, args.stage)
+        check(args.bundle, args.stage, args.java_jar, args.java_tools)
         return 0
 
     phs = args.phs.resolve()

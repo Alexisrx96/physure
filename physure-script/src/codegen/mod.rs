@@ -41,6 +41,10 @@ pub enum Target {
 }
 
 pub fn transpile(program: &Program, target: Target) -> Result<String, CodegenError> {
+    // Reject an invalid output target before the legacy equation pass can run any statement.
+    if let Target::JavaWithClass(name) = &target {
+        java::validate_class_name(name)?;
+    }
     let program = &inline_bindings_program(program);
     // running the program here also refuses one that binds `pi` or a constant of the catalog, as PHS does
     let compiled = compile_equations_to_functions(program)?;

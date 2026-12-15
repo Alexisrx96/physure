@@ -1,12 +1,23 @@
 """Regression tests for the generated-file capture boundary."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 import codegen_quality as quality
+
+
+def build_identity():
+    return dict(
+        policy_sha256=quality.policy_hash(),
+        revision="a" * 40,
+        compiler_version="phs 0.5.0 (aaaaaaa)",
+        package_hashes={"phs": "b" * 64, "Cargo.lock": "c" * 64},
+        tools=quality.tomllib.loads(quality.TOOLS.read_text(encoding="utf-8")),
+    )
 
 
 class CaptureTests(unittest.TestCase):
@@ -91,13 +102,7 @@ class CaptureTests(unittest.TestCase):
                 "legacy-script",
                 root,
             )
-            record.update(
-                policy_sha256=quality.policy_hash(),
-                revision="a" * 40,
-                compiler_version="phs 0.5.0 (aaaaaaa)",
-                package_hashes={"phs": "b" * 64, "Cargo.lock": "c" * 64},
-                tools=quality.tomllib.loads(quality.TOOLS.read_text(encoding="utf-8")),
-            )
+            record.update(build_identity())
             path = root / "evidence.json"
             path.write_text(json.dumps(record), encoding="utf-8")
         quality.check(bundle, "source")
@@ -164,3 +169,77 @@ class CaptureTests(unittest.TestCase):
             self.root / "bundle",
         )
         self.assertEqual(result["status"], "unsupported")
+
+
+class JavaSourceTests(unittest.TestCase):
+    def test_modified_tool_is_rejected_before_invocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "google-java-format-1.25.2-all-deps.jar"
+            path.write_bytes(b"not the pinned formatter")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                quality.java_tools(Path(tmp))
+
+    @unittest.skipUnless(
+        os.getenv("PHYSURE_JAVA_JAR"), "requires packaged Java artifacts"
+    )
+    def test_detects_redundant_import_and_compiles_valid_source(self):
+        jar = Path(os.environ["PHYSURE_JAVA_JAR"])
+        tools = Path(os.environ["PHYSURE_JAVA_TOOLS"])
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "Velocity.java"
+            code = (
+                "import com.physure.Quantity;\n\n"
+                "public class Velocity {\n"
+                "    public static Quantity speed() {\n"
+                '        return Quantity.of(72, "km/h");\n'
+                "    }\n}\n"
+            )
+            source.write_text(code, encoding="utf-8", newline="\n")
+            report = quality.java_source([source], jar, tools)
+            self.assertEqual(report["status"], "passed", report)
+            self.assertEqual(set(report["checks"]), {"format", "lint", "compile"})
+            self.assertFalse(source.with_suffix(".class").exists())
+            altered = "import com.physure.PhyEquation;\n" + code
+            source.write_text(altered, encoding="utf-8", newline="\n")
+            report = quality.java_source([source], jar, tools)
+            self.assertEqual(report["status"], "failed")
+            self.assertIn("UnusedImports", report["checks"]["lint"]["diagnostic"])
+            self.assertEqual(source.read_bytes(), altered.encode())
+
+    @unittest.skipUnless(
+        os.getenv("PHYSURE_JAVA_JAR"), "requires packaged Java artifacts"
+    )
+    def test_source_pass_cannot_hide_generation_failures(self):
+        jar = Path(os.environ["PHYSURE_JAVA_JAR"])
+        tools = Path(os.environ["PHYSURE_JAVA_TOOLS"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            producer = root / "producer.py"
+            producer.write_text(
+                "import sys\nfrom pathlib import Path\n"
+                "out = Path(sys.argv[-1])\n"
+                "if out.stem != 'Velocity': sys.exit(1)\n"
+                "out.write_bytes(b'public class Velocity {}\\n')\n",
+                encoding="utf-8",
+            )
+            for case in quality.cases():
+                record = quality.capture(
+                    (sys.executable, str(producer)),
+                    case,
+                    "java",
+                    "legacy-script",
+                    root / case.id,
+                )
+                record.update(build_identity())
+                (root / case.id / "evidence.json").write_text(
+                    json.dumps(record), encoding="utf-8"
+                )
+            with self.assertRaisesRegex(ValueError, "compiler-error"):
+                quality.check(root, "source", jar, tools)
+            report = json.loads((root / "java-source.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "failed")
+            self.assertEqual(report["source_status"], "passed")
+            self.assertEqual(len(report["files"]), 1)
+            self.assertEqual(
+                len(report["generation_failures"]), len(quality.cases()) - 1
+            )

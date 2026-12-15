@@ -261,12 +261,56 @@ fn the_guide_lists_every_reserved_name_and_every_module_function() {
 }
 
 #[test]
+fn java_output_name_matches_class() {
+    let dir = TempDir::new("java_names");
+    dir.write("inspect-velocity.phs", "speed = 72 km/h\n");
+    for (args, class) in [
+        (vec!["-t", "java", "-o", "Velocity.java"], "Velocity"),
+        (vec!["-o", "Calculator.java"], "Calculator"),
+        (vec!["--target", "java"], "InspectVelocity"),
+    ] {
+        let mut command = vec!["transpile", "inspect-velocity.phs"];
+        command.extend(args);
+        let result = run_in(dir.path(), &command);
+        assert!(result.status.success(), "{}", stderr(&result));
+        let code = std::fs::read_to_string(dir.path().join(format!("{class}.java"))).unwrap();
+        assert!(code.contains(&format!("public class {class} {{")), "{code}");
+    }
+}
+
+#[test]
+fn java_implicit_stems_produce_legal_names() {
+    let dir = TempDir::new("java_implicit");
+    for (stem, class) in [("area-m\u{00b2}", "AreaM"), ("3-loads", "Phs3Loads"), ("quantity", "PhsQuantity")] {
+        let script = format!("{stem}.phs");
+        dir.write(&script, "speed = 72 km/h\n");
+        let result = run_in(dir.path(), &["transpile", &script, "-t", "java"]);
+        assert!(result.status.success(), "{}", stderr(&result));
+        let source = std::fs::read_to_string(dir.path().join(format!("{class}.java"))).unwrap();
+        assert!(source.contains(&format!("public class {class} {{")));
+    }
+}
+
+#[test]
+fn invalid_java_stem_preserves_existing_file() {
+    let dir = TempDir::new("java_invalid");
+    dir.write("calc.phs", "speed = 72 km/h\n");
+    for name in ["inspect-velocity.java", "class.java", "1Bad.java", "Bad.txt", "Quantity.java"] {
+        let file = dir.write(name, "do not replace");
+        let result = run_in(dir.path(), &["transpile", "calc.phs", "-t", "java", "-o", name]);
+        assert!(!result.status.success(), "accepted {name}");
+        assert!(stderr(&result).contains("Main.java"), "{}", stderr(&result));
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "do not replace");
+    }
+}
+
+#[test]
 fn the_transpiler_writes_the_file_of_each_target() {
     let dir = TempDir::new("transpile");
     dir.write("calc.phs", "mass = 2 kg\nv = 3 m/s\ne = 0.5 * mass * v^2\n");
     for (args, produced) in [
         (vec!["transpile", "calc.phs", "--target", "python"], "calc.py"),
-        (vec!["transpile", "calc.phs", "--target", "java"], "calc.java"),
+        (vec!["transpile", "calc.phs", "--target", "java"], "Calc.java"),
         (vec!["transpile", "calc.phs", "-t", "js"], "calc.js"),
         (vec!["transpile", "calc.phs", "-t", "typescript"], "calc.ts"),
         (vec!["transpile", "calc.phs", "-t", "rust"], "calc.rs"),

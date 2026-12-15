@@ -194,6 +194,32 @@ fn handle_transpile(args: &[String]) -> bool {
     let output_flag_val = get_flag_value(args, "--output").or_else(|| get_flag_value(args, "-o"));
     let target = transpile_target(target_flag_val.as_deref(), output_flag_val.as_deref());
 
+    let (target, out_file_path) = if target == Target::Java {
+        java_output(&script_path, output_flag_val).unwrap_or_else(|error| {
+            eprintln!("Transpilation error: {error}");
+            exit(1);
+        })
+    } else {
+        let path = match output_flag_val {
+            Some(p) => p,
+            None => {
+                let stem = std::path::Path::new(&script_path)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("output");
+                let ext = match target {
+                    Target::Python => "py",
+                    Target::Java | Target::JavaWithClass(_) => "java",
+                    Target::Rust => "rs",
+                    Target::JavaScript => "js",
+                    Target::TypeScript => "ts",
+                };
+                format!("{}.{}", stem, ext)
+            }
+        };
+        (target, path)
+    };
+
     let code = match fs::read_to_string(&script_path) {
         Ok(c) => c,
         Err(e) => {
@@ -215,24 +241,6 @@ fn handle_transpile(args: &[String]) -> bool {
         Err(e) => {
             eprintln!("Transpilation error: {}", e);
             exit(1);
-        }
-    };
-
-    let out_file_path = match output_flag_val {
-        Some(p) => p,
-        None => {
-            let stem = std::path::Path::new(&script_path)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("output");
-            let ext = match target {
-                Target::Python => "py",
-                Target::Java | Target::JavaWithClass(_) => "java",
-                Target::Rust => "rs",
-                Target::JavaScript => "js",
-                Target::TypeScript => "ts",
-            };
-            format!("{}.{}", stem, ext)
         }
     };
 
@@ -262,26 +270,50 @@ fn transpile_script_path(args: &[String]) -> Option<String> {
         .map(|(_, arg)| arg.clone())
 }
 
-/// A Java target named after the output file, so the class and the file agree.
-fn java_target(out_path: &str) -> Target {
-    let class_name = std::path::Path::new(out_path)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("Main");
-    Target::JavaWithClass(class_name.to_string())
+/// Choose the filename and public class together. An explicit path is never silently renamed.
+fn java_output(script: &str, output: Option<String>) -> Result<(Target, String), String> {
+    use physure_script::codegen::java::validate_class_name;
+    use std::path::Path;
+
+    let (class, path) = if let Some(path) = output {
+        let file = Path::new(&path);
+        if file.extension().and_then(|ext| ext.to_str()) != Some("java") {
+            return Err("Java output requires a .java filename such as Main.java".to_string());
+        }
+        let class = file.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+        (class.to_owned(), path)
+    } else {
+        let stem = Path::new(script).file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        let mut class = String::new();
+        for word in stem.split(|c: char| !c.is_alphabetic() && !c.is_ascii_digit()) {
+            let mut chars = word.chars();
+            if let Some(first) = chars.next() {
+                class.extend(first.to_uppercase());
+                class.push_str(chars.as_str());
+            }
+        }
+        if class.is_empty() {
+            class = "Main".to_string();
+        } else if validate_class_name(&class).is_err() {
+            class.insert_str(0, "Phs");
+        }
+        let path = format!("{class}.java");
+        (class, path)
+    };
+    validate_class_name(&class).map_err(|err| err.to_string())?;
+    Ok((Target::JavaWithClass(class), path))
 }
 
 /// The target a transpile asks for: the `--target` if there is one, else what the output file's extension says.
 fn transpile_target(target_flag: Option<&str>, output_flag: Option<&str>) -> Target {
     match (target_flag, output_flag) {
         (Some("python") | Some("py"), _) => Target::Python,
-        (Some("java"), Some(out_p)) => java_target(out_p),
-        (Some("java"), None) => Target::Java,
+        (Some("java"), _) => Target::Java,
         (Some("js") | Some("javascript"), _) => Target::JavaScript,
         (Some("ts") | Some("typescript"), _) => Target::TypeScript,
         (Some(_), _) => Target::Rust,
         (None, Some(out_p)) if out_p.ends_with(".py") => Target::Python,
-        (None, Some(out_p)) if out_p.ends_with(".java") => java_target(out_p),
+        (None, Some(out_p)) if out_p.ends_with(".java") => Target::Java,
         (None, Some(out_p)) if out_p.ends_with(".ts") => Target::TypeScript,
         (None, Some(out_p)) if out_p.ends_with(".js") => Target::JavaScript,
         (None, _) => Target::Rust,

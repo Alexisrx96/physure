@@ -228,6 +228,12 @@ phs transpile calc.phs --target rust
 phs transpile calc.phs --target java  -o Calc.java
 ```
 
+Without an explicit output path, Java now uses the public class name as the
+filename. For example, `calc.phs` produces `Calc.java` (previously `calc.java`)
+and `inspect-velocity.phs` produces `InspectVelocity.java`. Use `-o Name.java`
+to choose a different valid class name. Invalid explicit names are rejected
+before writing the file.
+
 The generated code mirrors the script's variables and formulas directly — the developer starts
 from logic the domain expert already confirmed is correct, instead of re-deriving it from a PDF
 or a Slack message.
