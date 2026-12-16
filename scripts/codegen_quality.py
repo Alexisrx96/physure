@@ -76,7 +76,15 @@ def digest(data: bytes) -> str:
 
 
 def policy_hash() -> str:
-    files = [MANIFEST, TOOLS, EXPECTED, *sorted(CONSUMERS.glob("*/*"))]
+    files = [
+        MANIFEST,
+        TOOLS,
+        EXPECTED,
+        *sorted(CONSUMERS.glob("*/*")),
+        POLICY / "java/tools.toml",
+        POLICY / "java/checkstyle.xml",
+        *sorted((POLICY / "golden").glob("*/*/*")),
+    ]
     files.extend(
         WEB / name
         for name in (
@@ -429,8 +437,23 @@ def java_source(sources: list[Path], jar: Path, directory: Path) -> dict:
                 .decode("utf-8", errors="replace")
                 .strip(),
             }
+        control = Path(classes) / "Unused.java"
+        control.write_text(
+            "import com.physure.Quantity;\n\npublic class Unused {}\n", encoding="utf8"
+        )
+        run = subprocess.run(
+            [*commands["lint"], control], capture_output=True, timeout=90
+        )
+        diagnostic = (run.stdout + run.stderr).decode("utf8", errors="replace")
+        checks["unused_import"] = {
+            "exit": run.returncode,
+            "diagnostic": diagnostic,
+            "passed": run.returncode == 1 and "UnusedImports" in diagnostic,
+        }
     return {
-        "status": "failed" if any(c["exit"] for c in checks.values()) else "passed",
+        "status": "failed"
+        if any(not c.get("passed", c["exit"] == 0) for c in checks.values())
+        else "passed",
         "javac": javac,
         "jar_sha256": digest(jar.read_bytes()),
         "config_sha256": digest(config.read_bytes()),
@@ -875,7 +898,11 @@ def web_source(sources, profile, target, package):
                     and not result["stderr_truncated"]
                     and control(diagnostic)
                 )
-            checks[name] = {"passed": passed, "diagnostic": diagnostic}
+            checks[name] = {
+                "exit": result["exit"],
+                "passed": passed,
+                "diagnostic": diagnostic,
+            }
 
         try:
             prepare(target, package, work, history)
@@ -1019,6 +1046,7 @@ def rust_source(sources, profile, package):
             for key, cmd in commands.items():
                 run = launch(history, "compile", cmd, work, allow_exit=True)
                 report["checks"][key] = {
+                    "exit": run["exit"],
                     "passed": run["exit"] == 0,
                     "diagnostic": run["stdout"] + run["stderr"],
                 }
@@ -1040,6 +1068,7 @@ def rust_source(sources, profile, package):
                     allow_exit=True,
                 )
                 report["checks"][key] = {
+                    "exit": run["exit"],
                     "passed": run["exit"] != 0 and key in run["stderr"],
                     "diagnostic": run["stderr"],
                 }
@@ -1274,6 +1303,9 @@ def run_package(bundle, manifest, row, records, expected, guarded, java_runtime)
                     raise ValueError("cannot identify Java version")
                 if int(match[1]) >= 24:
                     java_command.append("--enable-native-access=ALL-UNNAMED")
+            if target == "rust":
+                report["cargo"] = version("cargo", "--version")
+                report["rustc"] = version("rustc", "--version")
             if target == "python":
                 control = launch(
                     history,
@@ -1543,6 +1575,10 @@ def check(
                 "checks": {},
             }
         )
+        if artifacts is not None:
+            report["package_sha256"] = runtime_packages(artifacts, record)[
+                "distribution"
+            ]["sha256"]
         report.update(
             revision=record["revision"],
             profile=record["profile"],
@@ -1590,7 +1626,7 @@ def check(
         )
         print(f"Java source checks ({len(sources)}): {report['source_status']}")
         for name, result in report["checks"].items():
-            if result["exit"]:
+            if not result.get("passed", result["exit"] == 0):
                 failures.append(f"{name}: {result['diagnostic']}")
     if failures:
         raise ValueError("; ".join(failures))
@@ -1627,6 +1663,129 @@ def provenance(phs: Path) -> dict:
         },
         "policy_sha256": policy_hash(),
     }
+
+
+def expected_jobs(policy):
+    versions = policy["runtime_versions"]
+    if set(versions) != set(policy["targets"]):
+        raise ValueError("runtime matrix differs from targets")
+    for target in policy["targets"]:
+        if not versions[target]:
+            raise ValueError(f"empty runtime matrix for {target}")
+        yield f"source-{target}", target, "source", None
+        for runtime in versions[target]:
+            yield f"runtime-{target}-{runtime}", target, "runtime", runtime
+
+
+def aggregate(manifest: Path, records: list[dict]) -> int:
+    """Compare validated job receipts against the complete reviewed matrix."""
+    policy = tomllib.loads(manifest.read_text(encoding="utf8"))
+    jobs = list(expected_jobs(policy))
+    expected = {("parse-and-lower", None): None}
+    for job, target, _, _ in jobs:
+        for profile in policy["profiles"]:
+            expected[job, profile] = target
+    if (
+        not jobs
+        or not policy["case"]
+        or not policy["profiles"]
+        or len(expected) != 1 + len(jobs) * len(policy["profiles"])
+    ):
+        raise ValueError("empty or duplicate matrix")
+    problems = []
+    seen = set()
+    identities = {}
+    for row in records:
+        key = (row["job"], row.get("profile"))
+        if key in seen or key not in expected:
+            problems.append(f"unexpected or duplicate {key}")
+            continue
+        seen.add(key)
+        target = expected[key]
+        if row.get("status") != "passed":
+            problems.append(f"{key}: {row.get('status')} {row.get('reason', '')}")
+            continue
+        if not row.get("tools") or not all(row["tools"].values()):
+            problems.append(f"missing tool identity {key}")
+        hashes = {"compiler": row.get("compiler")}
+        if target:
+            counts = {
+                c["id"]: (
+                    0
+                    if c["stage"] == "parse"
+                    else len(c["variants"])
+                    if key[1] == "callable" and key[0].startswith("runtime-")
+                    else 1
+                )
+                for c in policy["case"]
+            }
+            if (
+                len(counts) != len(policy["case"])
+                or row.get("cases") != counts
+                or any(
+                    c["stage"] != "parse" and not counts[c["id"]]
+                    for c in policy["case"]
+                )
+                or set(row.get("files", {})) != {k for k, v in counts.items() if v}
+            ):
+                problems.append(f"incomplete fixtures or variants {key}")
+            kind = "web" if target in ("js", "ts") else target
+            hashes["package-" + kind] = row.get("package")
+            for name, sha in row.get("files", {}).items():
+                hashes[(target, key[1], name)] = sha
+        for label, sha in hashes.items():
+            if (
+                not isinstance(sha, str)
+                or not re.fullmatch("[0-9a-f]{64}", sha)
+                or identities.setdefault(label, sha) != sha
+            ):
+                problems.append(f"missing or inconsistent {label} for {key}")
+    problems.extend(f"missing {key}" for key in sorted(expected.keys() - seen))
+    for message in problems:
+        print(message, file=sys.stderr)
+    return int(bool(problems))
+
+
+def verify_checks(target, checks, names):
+    """Require each check, including the actual diagnostic of each control."""
+    controls = {
+        "python": {"unused_import": "F401"},
+        "java": {"unused_import": "UnusedImports"},
+        "rust": {"unused_mut": "unused_mut", "unwrap_used": "unwrap_used"},
+        "js": {"lint-control": "no-var"},
+        "ts": {
+            "lint-control": "@typescript-eslint/no-explicit-any",
+            "pow-control": "TS2345",
+        },
+    }[target]
+    required = {"snapshots", "format", "lint", *controls}
+    if target in ("js", "ts"):
+        required.update("syntax:" + name for name in names)
+        if target == "ts":
+            required.add("typecheck")
+    else:
+        required.add("build" if target == "rust" else "compile")
+    if set(checks) != required:
+        raise ValueError(f"check list differs: {required ^ set(checks)}")
+    for name, result in checks.items():
+        diagnostic = result["diagnostic"]
+        if name in controls:
+            expected_exit = (
+                101 if target == "rust" else 2 if name == "pow-control" else 1
+            )
+            ok = result.get("exit") == expected_exit and controls[name] in diagnostic
+            if name == "pow-control":
+                ok = ok and pow_diagnostic(diagnostic)
+            if name == "lint-control":
+                ok = ok and [
+                    issue["ruleId"]
+                    for file in json.loads(diagnostic)
+                    for issue in file["messages"]
+                ] == [controls[name]]
+        else:
+            ok = result.get("exit") == 0 if name != "snapshots" else not diagnostic
+        if not ok or result.get("passed", True) is not True:
+            raise ValueError(f"invalid {target} check {name}")
 
 
 def main():

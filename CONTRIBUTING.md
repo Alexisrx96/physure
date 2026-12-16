@@ -296,3 +296,38 @@ PHS refuses the literal `12.3 +/- (0.5, 0.4)` and `physure.uncertainty_model("mo
 raises `NotImplementedError` when a quantity is built. If you are adding propagation there,
 keep the refusals: falling back to a symmetric rule produces a plausible number with the
 asymmetry averaged away, which is the failure the model exists to prevent.
+
+## Generated code quality pilot
+
+Run **Generated code quality pilot** on demand from Actions for the branch under review. The workflow has read-only repository access. It builds public packages from the checkout, runs the parser and lowering tests with the interpreter trap enabled, and captures each output twice. Source and runtime jobs independently download that capture and the corresponding package. JS and TS share a single npm tarball. Each job uploads the original diagnostics even when another target fails.
+
+The [manifest](tests/codegen/manifest.toml) lists the fixtures, ordered callable inputs, profiles and runtime versions. The workflow expands it to five source jobs and twelve runtime jobs. Python consumers run on 3.11 through 3.14. Java clients compile with JDK 21 against the Java 8 API and run on Java 8, 11, 17, 21 and 25. See the [consumer guide](tests/codegen/consumers/README.md) for tool versions, package layouts and individual checks.
+
+### Reproduce the workflow locally
+
+Use a clean checkout with the history of the reviewed interpreter instrumentation, the [pinned capture tools](tests/codegen/tools.toml), and a fresh directory. The following commands use a Linux x64 shell. Windows x64 builds also work with the corresponding executable paths. Install the Rust wasm32-unknown-unknown target, rustfmt, Clippy, wasm-pack 0.15.0, maturin 1.14.1, Maven, JDK 21, Ruff 0.15.21 and Node 24.16.0. Cargo consumers run offline, so populate the dependency cache first.
+
+```sh
+root=target/quality
+cargo fetch --locked
+cargo build --locked -p physure-cli --bin phs
+python scripts/codegen_ci.py capture --root "$root"
+python scripts/codegen_ci.py matrix
+for package in rust python java web
+do
+  python scripts/codegen_packages.py "$package" --root "$root"
+done
+python scripts/codegen_ci.py java-tools
+npm ci --ignore-scripts --prefix tests/codegen/web
+python scripts/codegen_ci.py check --root "$root" --job source-ts
+python scripts/codegen_ci.py check --root "$root" --job runtime-ts-24.16.0
+python scripts/codegen_ci.py aggregate --root "$root"
+```
+
+The example runs only the TS legs, so the aggregate must flag missing jobs. To reproduce the full run, repeat the check command once for each remaining job printed by `matrix`, using the indicated Python interpreter and passing the matching `--java-runtime /path/to/java` for Java. Keep JDK 21 on PATH for compilation. Use `--offline` for package builds with cached dependencies. The build and capture commands refuse to reuse output directories. Keep the original reports for diagnosis and use fresh directories for retries.
+
+### Reading and promoting the contract
+
+Inspect `contract.json` alongside the per-profile `report.json`, `check.log`, capture logs and package manifests. The contract compares the revision, compiler, policies, package and emitted bytes across jobs. It checks ordered callable observations, transcripts and the actual negative diagnostics. Syntax rejection counts only at parse time. An unsupported target, missing version, skipped job, duplicate result, failed control or changed digest prevents a pass. A failed generation leaves dependent checks unrun for that fixture. Never update accepted snapshots from CI. Review each proposed snapshot change alongside its PHS input and expected behavior.
+
+The pilot remains incomplete. Legacy generation still evaluates the mismatch and assertion cases early. Legacy compatibility checks cover the transcript and source only. Static and callable execution also require a matched interpreter control. Only Python currently has that control. Keep the raw evidence and fix each gap before making the affected checks required. After a clean full run and review of all five targets, enable change-triggered runs for the parser, emitters, CLI, bindings, package declarations, fixtures and policies, then require `codegen/contract` through repository settings. Keep the scientific release gate separate.

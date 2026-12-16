@@ -3,6 +3,15 @@ python_guard_sha256 = "8eadaf423579e1f5d7ceeca7272c1276daee3a25c9a5a21b4d697b6e2
 targets = ["rust", "python", "java", "js", "ts"]
 profiles = ["legacy-script", "static-script", "callable"]
 
+# Required consumer versions. The two static profiles also need paired
+# interpreter evidence. Legacy is a transcript and source compatibility check.
+[runtime_versions]
+rust = ["1.97.1"]
+python = ["3.11", "3.12", "3.13", "3.14"]
+java = ["8", "11", "17", "21", "25"]
+js = ["24.16.0"]
+ts = ["24.16.0"]
+
 # Each variant contains fresh [magnitude, unit, uncertainty] inputs.
 # An integer reuses a prior argument in this call, preserving measurement identity.
 # Runtime expectations do not authorize a rejection during generation.

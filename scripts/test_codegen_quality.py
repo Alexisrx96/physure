@@ -21,6 +21,146 @@ def build_identity():
     )
 
 
+class AggregateTests(unittest.TestCase):
+    def setUp(self):
+        self.scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(self.scratch.cleanup)
+        self.manifest = Path(self.scratch.name) / "manifest.toml"
+        self.manifest.write_text(
+            'targets = ["js","ts"]\nprofiles = ["callable"]\n'
+            '[runtime_versions]\njs = ["24"]\nts = ["24"]\n'
+            '[[case]]\nid = "distance"\nstage = "runtime"\nvariants = [[1],[2]]\n'
+            '[[case]]\nid = "syntax"\nstage = "parse"\nvariants = []\n',
+            encoding="utf8",
+        )
+        self.rows = [
+            dict(
+                job="parse-and-lower",
+                status="passed",
+                tools={"cargo": "1.97.1"},
+                compiler="a" * 64,
+            )
+        ]
+        for job in ["source-js", "source-ts", "runtime-js-24", "runtime-ts-24"]:
+            self.rows.append(
+                dict(
+                    job=job,
+                    profile="callable",
+                    status="passed",
+                    compiler="a" * 64,
+                    package="b" * 64,
+                    tools={"node": "v24.16.0"},
+                    files={"distance": "c" * 64},
+                    cases={
+                        "distance": 2 if job.startswith("runtime-") else 1,
+                        "syntax": 0,
+                    },
+                )
+            )
+
+    def test_aggregate_rejects_incomplete_run(self):
+
+        self.assertEqual(quality.aggregate(self.manifest, self.rows), 0)
+        for name, rows in {
+            "missing TS": self.rows[:-1],
+            "duplicate": self.rows + [self.rows[-1]],
+            "wrong package": self.rows[:-1] + [dict(self.rows[-1], package="d" * 64)],
+            "changed after lint": self.rows[:-1]
+            + [dict(self.rows[-1], files={"distance": "e" * 64})],
+            "missing tool": self.rows[:-1] + [dict(self.rows[-1], tools={})],
+            "skipped": self.rows[:-1] + [dict(self.rows[-1], status="skipped")],
+            "unsupported": self.rows[:-1] + [dict(self.rows[-1], status="unsupported")],
+            "variant": self.rows[:-1]
+            + [dict(self.rows[-1], cases={"distance": 1, "syntax": 0})],
+            "missing syntax": self.rows[:-1]
+            + [dict(self.rows[-1], cases={"distance": 2})],
+            "foreign compiler": self.rows[:-1]
+            + [dict(self.rows[-1], compiler="d" * 64)],
+            "missing parser": self.rows[1:],
+            "unexpected version": self.rows
+            + [dict(self.rows[-1], job="runtime-ts-18")],
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual(quality.aggregate(self.manifest, rows), 0)
+
+    def test_wrong_negative_control_does_not_count(self):
+
+        checks = {
+            key: dict(passed=True, diagnostic="", exit=0)
+            for key in ("lint", "format", "compile", "snapshots")
+        }
+        checks["unused_import"] = dict(
+            exit=1, passed=True, diagnostic="Unused.py:1:8: F401 unused import"
+        )
+        quality.verify_checks("python", checks, [])
+        for invalid in (
+            dict(exit=1, passed=True, diagnostic="E501 line too long"),
+            dict(exit=0, passed=True, diagnostic="F401"),
+        ):
+            with self.assertRaises(ValueError):
+                quality.verify_checks("python", dict(checks, unused_import=invalid), [])
+
+    def test_legacy_compatibility_never_counts_as_independence(self):
+        import codegen_ci as ci
+
+        report = {
+            "profile": "legacy-script",
+            "status": "blocked",
+            "results": {
+                "distance": dict(
+                    behavior="passed", independence="blocked", status="blocked"
+                ),
+                "syntax": dict(status="expected-rejection", stage="parse"),
+            },
+        }
+        self.assertTrue(ci.legacy_compatible(report))
+        self.assertFalse(ci.legacy_compatible(dict(report, profile="static-script")))
+        self.assertFalse(ci.legacy_compatible(dict(report, profile="callable")))
+        report["results"]["distance"]["behavior"] = "failed"
+        self.assertFalse(ci.legacy_compatible(report))
+
+    def test_missing_parser_leaves_an_incomplete_contract(self):
+        import codegen_ci as ci
+
+        root = Path(self.scratch.name)
+        (root / "contract.json").write_text('{"status":"passed"}')
+        self.assertNotEqual(ci.collect(root), 0)
+        self.assertEqual(ci.read(root / "contract.json")["status"], "incomplete")
+
+    def test_runtime_rechecks_inputs_and_measurements(self):
+        import codegen_ci as ci
+
+        case = next(c for c in quality.cases() if c.id == "distance")
+        answers = [
+            dict(value="600", uncertainty="0", unit="m"),
+            dict(value="300", uncertainty="0", unit="m"),
+        ]
+        row = dict(
+            status="passed",
+            stage="runtime",
+            emitted_sha256="a" * 64,
+            artifact_sha256="a" * 64,
+            history=[dict(stage="runtime", guard=False, stderr="")],
+            inputs=case.variants,
+            observations=answers,
+        )
+
+        def check(data):
+            return ci.check_observation(
+                case, "callable", "ts", data, "a" * 64, dict(answers=answers), False
+            )
+
+        self.assertEqual(check(row), 2)
+        for change in (
+            dict(inputs=case.variants[::-1]),
+            dict(observations=answers[:1]),
+            dict(observations=answers[::-1]),
+            dict(artifact_sha256="b" * 64),
+        ):
+            with self.assertRaises(ValueError):
+                check(dict(row, **change))
+
+
 class WebSourceTests(unittest.TestCase):
     def test_pow_control_requires_the_only_error_at_the_string_argument(self):
         correct = "negative.mts(3,7): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'."
@@ -237,7 +377,9 @@ class JavaSourceTests(unittest.TestCase):
             source.write_text(code, encoding="utf-8", newline="\n")
             report = quality.java_source([source], jar, tools)
             self.assertEqual(report["status"], "passed", report)
-            self.assertEqual(set(report["checks"]), {"format", "lint", "compile"})
+            self.assertEqual(
+                set(report["checks"]), {"format", "lint", "compile", "unused_import"}
+            )
             self.assertFalse(source.with_suffix(".class").exists())
             altered = "import com.physure.PhyEquation;\n" + code
             source.write_text(altered, encoding="utf-8", newline="\n")

@@ -1,0 +1,164 @@
+name: Generated code quality pilot
+
+# Keep the baseline on demand until the contract qualifies for promotion.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  CARGO_TERM_COLOR: never
+  ROOT: target/quality
+
+jobs:
+  parse:
+    name: codegen/parse-and-lower
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+      - id: plan
+        run: echo "matrix=$(python scripts/codegen_ci.py matrix)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - run: cargo build --locked -p physure-cli --bin phs
+      - run: python scripts/codegen_ci.py capture --root "$ROOT"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture
+          path: target/quality/capture
+          if-no-files-found: error
+      - run: cargo test --locked -p physure-script -p physure-cli
+
+  packages:
+    name: codegen/package-${{ matrix.kind }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [rust, python, java, web]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - if: matrix.kind == 'python'
+        run: python -m pip install maturin==1.14.1
+      - if: matrix.kind == 'java'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - if: matrix.kind == 'web'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.16.0"
+      - if: matrix.kind == 'web'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-pack --version 0.15.0 --locked
+      - run: python scripts/codegen_packages.py "${{ matrix.kind }}" --root "$ROOT"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.kind }}
+          path: target/quality/pkg-${{ matrix.kind }}
+          if-no-files-found: error
+
+  verify:
+    needs: [parse, packages]
+    if: always() && needs.parse.outputs.matrix != ''
+    name: codegen/${{ matrix.job }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.parse.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: capture
+          path: target/quality/capture
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg-${{ matrix.package }}
+          path: target/quality/pkg-${{ matrix.package }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: matrix.job == 'source-python'
+        run: python -m pip install ruff==0.15.21
+      - if: matrix.package == 'rust'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+          components: rustfmt, clippy
+      - if: matrix.package == 'rust'
+        run: cargo fetch --locked
+      - if: matrix.package == 'java'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - if: matrix.package == 'java'
+        run: echo "JAVA_RUNTIME=$JAVA_HOME/bin/java" >> "$GITHUB_ENV"
+      - if: matrix.package == 'java'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - if: matrix.job == 'source-java'
+        run: python scripts/codegen_ci.py java-tools
+      - if: matrix.package == 'web'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.16.0"
+      - if: matrix.package == 'web' && startsWith(matrix.job, 'source-')
+        run: npm ci --ignore-scripts --prefix tests/codegen/web
+      - name: Check all profiles independently
+        env:
+          JOB: ${{ matrix.job }}
+        run: python scripts/codegen_ci.py check --root "$ROOT" --job "$JOB" --java-runtime "${JAVA_RUNTIME:-java}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.job }}
+          path: target/quality/${{ matrix.job }}
+          if-no-files-found: error
+
+  contract:
+    name: codegen/contract
+    needs: [parse, packages, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.10"
+      - uses: actions/download-artifact@v4
+        with:
+          path: target/quality
+      - run: python -m unittest discover -s scripts -p test_codegen_quality.py
+      - if: always()
+        env:
+          CODEGEN_NEEDS: ${{ toJSON(needs) }}
+        run: python scripts/codegen_ci.py aggregate --root "$ROOT"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contract
+          path: target/quality/contract.json
+          if-no-files-found: error
