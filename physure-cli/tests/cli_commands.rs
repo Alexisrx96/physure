@@ -608,10 +608,12 @@ fn static_cli_accepts_options_before_the_path_and_keeps_failures_at_runtime() {
 }
 
 #[test]
-fn static_cli_exports_rust_and_java_quantity_functions() {
+fn static_cli_exports_quantity_functions() {
     let dir = TempDir::new("static_quantity_exports");
     dir.write("input.phs", include_str!("../../tests/codegen/inputs/distance.phs"));
     for (target, file, signature) in [
+        ("js", "Distance.mjs", "export function distance(speed, time)"),
+        ("ts", "Distance.mts", "export function distance(speed: Quantity, time: Quantity): Quantity"),
         ("rust", "Distance.rs", "pub fn distance(speed: &Quantity, time: &Quantity)"),
         ("java", "Distance.java", "public static Quantity distance(Quantity speed, Quantity time)"),
     ] {
@@ -637,8 +639,8 @@ fn static_cli_refuses_invalid_profiles_without_writing() {
         ("--static --function example", "together"),
         ("--function example --inputs x --result result", "--static"),
         (
-            "--static -t js --function example --inputs x --result result",
-            "unsupported",
+            "--static -t js --function class --inputs x --result result",
+            "function name",
         ),
         (
             "--static -t python --function example --inputs x,x --result result",

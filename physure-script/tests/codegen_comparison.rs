@@ -70,7 +70,7 @@ fn two_bools_compare_with_the_target_s_own_operator() {
     let python = emit(source, Target::Python).unwrap();
     assert!(python.contains(" == True)"), "{python}");
     let js = emit(source, Target::JavaScript).unwrap();
-    assert!(js.contains(" === true)"), "{js}");
+    assert!(js.contains(" === true;"), "{js}");
     let java = emit(source, Target::Java).unwrap();
     assert!(java.contains(" == true)"), "{java}");
 }

@@ -5,7 +5,8 @@ From the repository root, using a fresh output directory per invocation:
       --target python --profile legacy-script --out target/quality/python
   python scripts/codegen_quality.py check --bundle target/quality/python --stage source
 
-Rust source checks require --artifacts PATH to the crate manifest.
+Rust, JS and TS source checks require --artifacts PATH to the package manifest.
+For JS and TS run npm ci --ignore-scripts in tests/codegen/web first.
 Python source checks require Ruff 0.15.21 on PATH or --ruff PATH.
 Java source checks also require --java-jar and --java-tools (see tests/codegen/java).
 Runtime checks require --artifacts PATH to the reviewed package manifest.
@@ -34,6 +35,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "tests" / "codegen"
+WEB = POLICY / "web"
 MANIFEST = POLICY / "manifest.toml"
 TOOLS = POLICY / "tools.toml"
 EXTENSIONS = {"python": "py", "rust": "rs", "java": "java", "js": "mjs", "ts": "mts"}
@@ -75,6 +77,16 @@ def digest(data: bytes) -> str:
 
 def policy_hash() -> str:
     files = [MANIFEST, TOOLS, EXPECTED, *sorted(CONSUMERS.glob("*/*"))]
+    files.extend(
+        WEB / name
+        for name in (
+            "package.json",
+            "package-lock.json",
+            "eslint.config.mjs",
+            "tsconfig.json",
+            ".prettierrc.json",
+        )
+    )
     return digest(
         b"\0".join(
             f.relative_to(POLICY).as_posix().encode() + b"\0" + f.read_bytes()
@@ -133,8 +145,6 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
         if help_run.returncode or b"--static" not in help_run.stdout:
             return finish("unsupported", "static translation is not available")
         options.append("--static")
-        if profile == "callable" and target not in ("python", "rust", "java"):
-            return finish("unsupported", f"unsupported callable target {target}")
         if profile == "callable" and case.stage != "parse":
             # The assertion fixture checks its argument and has no result assignment.
             result = "distance" if case.id == "assertion" else "result"
@@ -732,12 +742,20 @@ def prepare(target, package, work, history):
             work,
         )
     elif target in ("js", "ts"):
+        node = launch(history, "install", ["node", "--version"], work)
+        pin = json.loads((WEB / "package.json").read_text(encoding="utf-8"))["engines"][
+            "node"
+        ]
+        if node["stdout"].strip() != "v" + pin:
+            raise StageFailure("install", f"expected Node {pin}")
         folder = work / "node_modules/physure"
         unpack(package, folder, "package")
         meta = json.loads((folder / "package.json").read_text(encoding="utf-8"))
         exports = meta["exports"]["."]
         if meta["name"] != "physure" or not all(
-            (folder / exports[key]).is_file() for key in ("node", "types")
+            (folder / exports[key]).resolve().is_relative_to(folder.resolve())
+            and (folder / exports[key]).is_file()
+            for key in ("node", "types")
         ):
             raise StageFailure("install", "missing packed Node or declaration exports")
     elif target == "rust":
@@ -821,6 +839,133 @@ def snapshot_diff(target, profile, sources):
             )
         )
     return {"passed": not differences, "diagnostic": "".join(differences)}
+
+
+def pow_diagnostic(text):
+    """Only the argument diagnostic from q.pow("2") counts."""
+    return text.strip() == (
+        "negative.mts(3,7): error TS2345: Argument of type 'string' is not "
+        "assignable to parameter of type 'number'."
+    )
+
+
+def web_source(sources, profile, target, package):
+    """Run the pinned tools against byte-for-byte copies of one target."""
+    history = []
+    checks = {}
+    report = {
+        "status": "failed",
+        "history": history,
+        "checks": checks,
+        "files": {str(p): digest(p.read_bytes()) for p in sources},
+        "package_sha256": digest(package.read_bytes()),
+    }
+    modules = WEB / "node_modules"
+    with tempfile.TemporaryDirectory(dir=WEB, prefix="check-") as tmp:
+        work = Path(tmp)
+
+        def check(name, command, control=None):
+            result = launch(history, name, command, work, allow_exit=True)
+            diagnostic = result["stdout"] + result["stderr"]
+            passed = result["exit"] == 0
+            if control:
+                passed = (
+                    result["exit"] in (1, 2)
+                    and not result["stdout_truncated"]
+                    and not result["stderr_truncated"]
+                    and control(diagnostic)
+                )
+            checks[name] = {"passed": passed, "diagnostic": diagnostic}
+
+        try:
+            prepare(target, package, work, history)
+            pins = json.loads((WEB / "package.json").read_text(encoding="utf-8"))
+            report["tools"] = {"node": history[-1]["stdout"].strip()}
+            for name, pin in pins["devDependencies"].items():
+                metadata = (modules / name / "package.json").read_text(encoding="utf-8")
+                report["tools"][name] = json.loads(metadata)["version"]
+                if report["tools"][name] != pin:
+                    raise ValueError(f"{name} version mismatch")
+            for config in ("tsconfig.json", "eslint.config.mjs", ".prettierrc.json"):
+                shutil.copyfile(WEB / config, work / config)
+            names = []
+            for source in sources:
+                shutil.copyfile(source, work / source.name)
+                names.append(source.name)
+                check("syntax:" + source.name, ["node", "--check", source.name])
+            lint = ["node", modules / "eslint/bin/eslint.js", "--max-warnings", "0"]
+            check(
+                "format",
+                ["node", modules / "prettier/bin/prettier.cjs", "--check", *names],
+            )
+            check("lint", [*lint, *names])
+            checks["snapshots"] = snapshot_diff(target, profile, sources)
+            if target == "ts":
+                # Static imports check each exported signature in addition to
+                # the dynamic dispatcher the runtime uses to read the variants.
+                client = [
+                    'import { Quantity } from "physure";',
+                    'const q = new Quantity(1, "m");',
+                    "q.pow(2);",
+                ]
+                if profile == "callable":
+                    by_stem = {case.stem: case for case in cases()}
+                    for source in sources:
+                        case = by_stem[source.stem]
+                        args = ", ".join("q" for _ in case.parameters)
+                        client.extend(
+                            [
+                                f'import {{ {case.id} }} from "./{source.name}";',
+                                f"const {case.id}Result: Quantity = {case.id}({args});",
+                                f"{case.id}Result.pow(2);",
+                            ]
+                        )
+                (work / "positive.mts").write_text("\n".join(client), encoding="utf-8")
+                tsc = [
+                    "node",
+                    modules / "typescript/bin/tsc",
+                    "-p",
+                    "tsconfig.json",
+                    "--noEmit",
+                    "--pretty",
+                    "false",
+                ]
+                check("typecheck", tsc)
+                negative = work / "negative.mts"
+                negative.write_text(
+                    "\n".join(client[:2] + ['q.pow("2");']), encoding="utf-8"
+                )
+                check("pow-control", tsc, pow_diagnostic)
+                negative.unlink()
+                rule = "@typescript-eslint/no-explicit-any"
+                injected = "const q: any = 1;\nconsole.log(q);\n"
+            else:
+                rule = "no-var"
+                injected = "var q = 1;\nconsole.log(q);\n"
+            control = work / ("control." + EXTENSIONS[target])
+            control.write_bytes(injected.encode())
+            check(
+                "lint-control",
+                [*lint, "--format", "json", control.name],
+                lambda text: (
+                    [
+                        issue["ruleId"]
+                        for file in json.loads(text)
+                        for issue in file["messages"]
+                    ]
+                    == [rule]
+                ),
+            )
+            if any(
+                digest((work / p.name).read_bytes()) != report["files"][str(p)]
+                for p in sources
+            ):
+                raise ValueError("submitted file changed")
+            if all(c["passed"] for c in checks.values()):
+                report["status"] = "passed"
+        except (OSError, KeyError, ValueError, StageFailure, tarfile.TarError) as exc:
+            report.update(status="blocked", reason=str(exc))
+    return report
 
 
 def rust_source(sources, profile, package):
@@ -955,8 +1100,6 @@ def run_case(case, source, target, profile, work, expected, guard, java_command=
     original = digest(source.read_bytes())
     details["emitted_sha256"] = original
     try:
-        if profile == "callable" and target not in ("python", "rust", "java"):
-            return dict(details, status="blocked", stage="unsupported")
         artifact = path
         if target == "python":
             cmd = [
@@ -994,7 +1137,13 @@ def run_case(case, source, target, profile, work, expected, guard, java_command=
             artifact = work / (case.stem + ".class")
         elif target in ("js", "ts"):
             launch(history, "compile", ["node", "--check", source.name], work)
-            cmd = ["node", "consumer." + EXTENSIONS[target], source.name]
+            cmd = [
+                "node",
+                "consumer." + EXTENSIONS[target],
+                source.name,
+                profile,
+                case.id,
+            ]
         else:
             cmd, artifact = rust_program(history, work, path, case, profile)
         before = digest(artifact.read_bytes())
@@ -1034,10 +1183,10 @@ def run_case(case, source, target, profile, work, expected, guard, java_command=
             observations = [
                 java_observation(line) for line in result["stdout"].splitlines()
             ]
-        elif target == "rust" and profile == "callable":
+        elif target in ("rust", "js", "ts") and profile == "callable":
             observations = json.loads(result["stdout"])["observations"]
             if result["stderr"]:
-                raise StageFailure("runtime", "unexpected Rust client diagnostic")
+                raise StageFailure("runtime", f"unexpected {target} client diagnostic")
         elif target == "python":
             data = json.loads(result["stdout"])
             observations = data["observations"]
@@ -1059,7 +1208,7 @@ def run_case(case, source, target, profile, work, expected, guard, java_command=
             elif diagnostic.startswith("gap:"):
                 observations = [{"gap": diagnostic[4:]}]
             elif diagnostic == "assertion_failed" or (
-                target == "java" and diagnostic == "unit_mismatch"
+                target in ("java", "js", "ts") and diagnostic == "unit_mismatch"
             ):
                 observations = [{"error": diagnostic}]
             elif diagnostic:
@@ -1354,13 +1503,18 @@ def check(
         if r["status"] == "captured"
     ]
     record = next(iter(records.values()))
-    if record["target"] == "rust" and sources:
+    target = record["target"]
+    if target in ("rust", "js", "ts") and sources:
         if artifacts is None:
-            raise ValueError("Rust source checks require --artifacts")
+            raise ValueError(f"{target} source checks require --artifacts")
         package = runtime_packages(artifacts, record)["distribution"]
-        report = rust_source(
-            sources, record["profile"], (artifacts.parent / package["file"]).resolve()
+        path = (artifacts.parent / package["file"]).resolve()
+        report = (
+            rust_source(sources, record["profile"], path)
+            if target == "rust"
+            else web_source(sources, record["profile"], target, path)
         )
+        report["compiler_sha256"] = record["package_hashes"]["phs"]
         report.update(
             revision=record["revision"],
             profile=record["profile"],
@@ -1370,10 +1524,10 @@ def check(
         )
         if failures:
             report["status"] = "failed"
-        (bundle / "rust-source.json").write_text(
+        (bundle / f"{target}-source.json").write_text(
             json.dumps(report, indent=2) + "\n", encoding="utf-8"
         )
-        print("Rust source checks", report["source_status"])
+        print(f"{target} source checks", report["source_status"])
         if "reason" in report:
             failures.append(report["reason"])
         for name, result in report["checks"].items():
@@ -1440,8 +1594,6 @@ def check(
                 failures.append(f"{name}: {result['diagnostic']}")
     if failures:
         raise ValueError("; ".join(failures))
-    if record["target"] not in ("python", "rust", "java"):
-        print(f"{stage} preflight: {len(records)} records verified (integrity only)")
 
 
 def version(*cmd):

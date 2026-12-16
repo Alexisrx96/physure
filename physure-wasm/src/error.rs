@@ -2,7 +2,12 @@ use physure_core::error::PhysureError;
 use wasm_bindgen::JsValue;
 
 pub fn to_js_error(err: PhysureError) -> JsValue {
-    js_sys::Error::new(&err.to_string()).into()
+    let error = js_sys::Error::new(&err.to_string());
+    // Give callers a stable category without parsing the diagnostic text.
+    if matches!(err, PhysureError::UnitMismatch { .. }) {
+        error.set_name("UnitMismatchError");
+    }
+    error.into()
 }
 
 #[cfg(test)]

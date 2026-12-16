@@ -32,6 +32,18 @@ For Java, substitute `java` for `rust` and add `--java-jar <packaged.jar> --java
 
 The Rust client compiles generated modules by path using the unpacked .crate and an offline lock. The source check runs Cargo fmt, Clippy and a locked build. Separate failing controls require the unused_mut and unwrap_used diagnostics. Both targets compare submitted files with the reviewed script or callable snapshots. For the original velocity case the public Rust display_parts API and Java getters return unrounded magnitudes in metres. The expected values for those APIs are explicit in expected.toml.
 
+### JavaScript and TypeScript on demand
+
+Use Node 24.16.0. Install the locked quality tools with `npm ci --ignore-scripts --prefix tests/codegen/web`. Build the Node and bundler WASM packages at the compiler revision. Stage both as `pkg-node` and `pkg-bundler` beside the original `physure-wasm/package.json`, omitting the generated ignore files. Run `npm pack --ignore-scripts` in that staging directory. Verify the tarball contains the exported JS, declarations and WASM binaries. Use the same tarball in the two target-specific manifests.
+
+```sh
+python scripts/codegen_quality.py capture --phs target/debug/phs --target ts --profile callable --out target/quality/ts-callable
+python scripts/codegen_quality.py check --stage source --bundle target/quality/ts-callable --artifacts target/packages/ts.json
+python scripts/codegen_quality.py check --stage runtime --bundle target/quality/ts-callable --artifacts target/packages/ts.json
+```
+
+Substitute `js` for `ts` to test JavaScript separately. For each profile the source job checks syntax, formatting, lint and snapshots of the generated files. It requires the corresponding lint to reject a separate control using `var` or explicit `any`. TypeScript also checks the generated modules and consumer with strict NodeNext settings and requires exactly TS2345 at the string argument in `q.pow("2")`. Both stages unpack the verified package directly into an isolated `node_modules/physure`. Node executes the unchanged .mjs or .mts files. The consumers read public getters and recognize incompatible units through `Error.name === "UnitMismatchError"`. To include both package-backed source checks in the driver unit tests set `PHYSURE_NPM_PACKAGE` to the tarball path.
+
 ### Build manifest
 
 Supply one JSON file per target, created by the trusted build. Paths may be absolute or relative to that file. Replace the placeholders with the actual build metadata and lowercase SHA-256 digests. The tool verifies bytes, configuration, revision and lock identity. Provenance of the declared recipe and toolchain depends on the build that supplies this file.
@@ -61,7 +73,7 @@ For independence evidence, add an `instrumented` sibling with the same build obj
 git diff --abbrev=8 --output=target/packages/guard.diff 394a82d2 aefe5c22 -- physure-script/Cargo.toml physure-script/src/interpreter/expressions.rs physure-script/src/interpreter/statements.rs
 ```
 
-The policy pins this patch independently. Only the native extension and wheel packaging metadata may differ. A separate Python control deliberately invokes the interpreter. It must complete for the distribution and trip the guard for the instrumented build. The measured programs run separately, with no input PHS file or compiler on their runtime path. Python, Rust and Java support callable consumers. Only Python currently has a paired control. Rust and Java report behavior independently and keep independence blocked until they have a matching control. Independence here covers execution of the delivered program. It makes no claim about the legacy compiler.
+The policy pins this patch independently. Only the native extension and wheel packaging metadata may differ. A separate Python control deliberately invokes the interpreter. It must complete for the distribution and trip the guard for the instrumented build. The measured programs run separately, with no input PHS file or compiler on their runtime path. All five targets support callable consumers. Only Python currently has a paired control. Rust, Java, JS and TS report behavior independently and keep independence blocked until they have a matching control. Independence here covers execution of the delivered program. It makes no claim about the legacy compiler.
 
 ### Reading runtime.json
 

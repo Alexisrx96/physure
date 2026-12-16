@@ -36,3 +36,13 @@ for (const name of modules) {
     assert.equal(lf(run.stdout), lf(expected));
   });
 }
+
+test("incompatible addition exposes a stable unit error category", async () => {
+  const { Quantity } = await import("physure");
+  const pressureTime = new Quantity(1, "P");
+  const diffusivity = new Quantity(1, "St");
+  assert.throws(
+    () => pressureTime.add(diffusivity),
+    (error) => error instanceof Error && error.name === "UnitMismatchError",
+  );
+});

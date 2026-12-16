@@ -2,3 +2,7 @@
 physure-python/physure/units/__init__.pyi linguist-generated=true
 physure-python/physure/_generated_types.py linguist-generated=true
 physure-python/physure/core/registry.pyi linguist-generated=true
+
+# Preserve the exact line endings checked by Prettier on Windows.
+tests/codegen/golden/js/**/*.mjs text eol=lf
+tests/codegen/golden/ts/**/*.mts text eol=lf

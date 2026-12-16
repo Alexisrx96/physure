@@ -70,11 +70,6 @@ pub fn transpile_static(
     if let Target::JavaWithClass(name) = &target {
         java::validate_class_name(name)?;
     }
-    if export.is_some() && !matches!(target, Target::Python | Target::Rust | Target::Java | Target::JavaWithClass(_)) {
-        return Err(CodegenError::Generic(format!(
-            "unsupported callable target {target:?}"
-        )));
-    }
     let compiled =
         lower::static_program(program, export, &target).map_err(|CodegenError::Generic(message)| {
             CodegenError::Generic(format!("{target:?} static translation: {message}"))
@@ -86,7 +81,7 @@ pub fn transpile_static(
             Target::Rust => (rust::callable(&program, spec)?, "//"),
             Target::Java => (java::JavaTranspiler::default().callable(&program, spec)?, "//"),
             Target::JavaWithClass(name) => (java::JavaTranspiler::new(&name).callable(&program, spec)?, "//"),
-            _ => unreachable!(),
+            Target::JavaScript | Target::TypeScript => (js::callable(&program, spec, &target)?, "//"),
         };
         return Ok(format!("{}{code}", fixed_constants_header(&fixed, comment)));
     }
@@ -101,7 +96,7 @@ fn emit_script(compiled: &Program, target: Target) -> Result<String, CodegenErro
         Target::Java => (java::JavaTranspiler::default().generate_program(&compiled)?, "//"),
         Target::JavaWithClass(name) => (java::JavaTranspiler::new(&name).generate_program(&compiled)?, "//"),
         Target::JavaScript => (js::JsTranspiler::default().generate_program(&compiled)?, "//"),
-        Target::TypeScript => (js::JsTranspiler { typed: true, ..Default::default() }.generate_program(&compiled)?, "//"),
+        Target::TypeScript => (js::JsTranspiler { typed: true }.generate_program(&compiled)?, "//"),
     };
     Ok(format!("{}{code}", fixed_constants_header(&fixed, comment)))
 }

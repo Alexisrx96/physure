@@ -39,7 +39,7 @@ fn print_help() {
     println!("    phs <script.phs> [OPTIONS]");
     println!("    phs --repl");
     println!("    phs transpile <script.phs> [--target <rust|python|java|js|ts>] [--output <file>]");
-    println!("    phs transpile <script.phs> --static [-t python|rust|java --function NAME --inputs NAME,... --result NAME]");
+    println!("    phs transpile <script.phs> --static [-t python|rust|java|js|ts --function NAME --inputs NAME,... --result NAME]");
     println!("    phs export <script.phs> --fn <name> [--native] [-o <dir>]");
     println!("    phs debug <script.phs> [--break-fn name] [--break N[:cond]]");
     println!("    phs pack [dir|manifest]  [-o <bundle.phspkg>] [--allow-execution] Package repository into .phspkg bundle");

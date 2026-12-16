@@ -548,3 +548,36 @@ fn java_callable_propagates_error() {
     }
     assert!(exported("x = 1 m\nresult = x", target, &["x"], "class").is_err());
 }
+
+#[test]
+fn web_exports_use_quantity_boundaries_and_infer_locals() {
+    for target in [Target::JavaScript, Target::TypeScript] {
+        let code = exported(
+            include_str!("../../tests/codegen/inputs/distance.phs"),
+            target.clone(),
+            &["speed", "time"],
+            "distance",
+        )
+        .unwrap();
+        if target == Target::TypeScript {
+            assert!(code.contains("import type { Quantity } from \"physure\";"), "{code}");
+            assert!(code.contains("export function distance(speed: Quantity, time: Quantity): Quantity"), "{code}");
+        } else {
+            assert!(code.contains("export function distance(speed, time)"), "{code}");
+            assert!(!code.contains("import "), "{code}");
+        }
+        assert!(code.contains("return speed.multiply(time).convertTo(\"m\");"), "{code}");
+        assert!(!code.contains("console.") && !code.contains("new Quantity"), "{code}");
+        let body = exported(
+            "x = 2 m\nstep = x + 1 m\nsum = step\nsum = sum + x\nresult = sum",
+            target.clone(),
+            &["x"],
+            "total",
+        )
+        .unwrap();
+        assert!(body.contains("import { Quantity } from \"physure\";"), "{body}");
+        assert!(body.contains("const step = x.add("), "{body}");
+        assert!(body.contains("let sum = step;\n  sum = sum.add(x);"), "{body}");
+        assert!(exported("x = 1 m\nresult = x", target, &["x"], "class").is_err());
+    }
+}

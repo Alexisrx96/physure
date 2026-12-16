@@ -1,15 +1,11 @@
 # Scientific observations are unrounded. The separate script lines are display text.
 [velocity]
 # Quantity.display_parts() reports anonymous scaled quantities in canonical SI.
-rust_answers = [
-  {value="600", uncertainty="0", unit="m"},
-  {value="300", uncertainty="0", unit="m"},
-]
-java_answers = [
-  {value="600", uncertainty="0", unit="m"},
-  {value="300", uncertainty="0", unit="m"},
-]
 answers = [
+  {value="600", uncertainty="0", unit="m"},
+  {value="300", uncertainty="0", unit="m"},
+]
+python_answers = [
   {value="2160", uncertainty="0", unit="km·s/h"},
   {value="1080", uncertainty="0", unit="km·s/h"},
 ]

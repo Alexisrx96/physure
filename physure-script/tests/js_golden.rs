@@ -82,3 +82,25 @@ fn the_generated_javascript_and_its_output_match_the_golden_files() {
     }
     assert!(programs >= 10, "tests/golden/js should hold its 10 programs, found {programs}");
 }
+
+#[test]
+fn web_scripts_infer_locals_compare_units_and_escape_template_text() {
+    let script = parse_phs("x = 1 m\nx = 2 m\nok = x > 100 cm\nassert(ok, \"bad `unit`\")").unwrap();
+    for target in [Target::JavaScript, Target::TypeScript] {
+        let code = transpile(&script, target).unwrap();
+        assert!(code.contains("let x = new Quantity("), "{code}");
+        assert!(code.contains("\nx = new Quantity("), "{code}");
+        assert!(code.contains("const ok = x.phsCompare(new Quantity(100, \"cm\"), \">\");"), "{code}");
+        assert!(code.contains(r#"if (!ok) throw new Error(`bad \`unit\``);"#), "{code}");
+    }
+}
+
+#[test]
+fn web_named_booleans_use_strict_comparisons() {
+    let script = parse_phs("a = 2 m > 50 cm\nb = a == True\nc = b != False\nassert(c)").unwrap();
+    for target in [Target::JavaScript, Target::TypeScript] {
+        let code = transpile(&script, target).unwrap();
+        assert!(code.contains("const b = a === true;") && code.contains("const c = b !== false;"), "{code}");
+        assert_eq!(code.matches(".phsCompare(").count(), 1, "{code}");
+    }
+}

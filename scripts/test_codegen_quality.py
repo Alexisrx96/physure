@@ -21,6 +21,37 @@ def build_identity():
     )
 
 
+class WebSourceTests(unittest.TestCase):
+    def test_pow_control_requires_the_only_error_at_the_string_argument(self):
+        correct = "negative.mts(3,7): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'."
+        self.assertTrue(quality.pow_diagnostic(correct))
+        for other in (
+            "",
+            correct.replace("3,7", "3,1"),
+            correct.replace("TS2345", "TS2307"),
+            correct + "\nother.mts(1,1): error TS2307: Cannot find module 'physure'.",
+        ):
+            self.assertFalse(quality.pow_diagnostic(other))
+
+    @unittest.skipUnless(os.getenv("PHYSURE_NPM_PACKAGE"), "requires packed physure")
+    def test_web_controls_against_public_exports(self):
+        package = Path(os.environ["PHYSURE_NPM_PACKAGE"])
+        for target, rule in (
+            ("js", "no-var"),
+            ("ts", "@typescript-eslint/no-explicit-any"),
+        ):
+            sources = sorted(
+                (quality.POLICY / "golden" / target / "callable").glob("*")
+            )
+            self.assertEqual(len(sources), 8)
+            report = quality.web_source(sources, "callable", target, package)
+            self.assertEqual(report["status"], "passed", report)
+            self.assertIn(rule, report["checks"]["lint-control"]["diagnostic"])
+            if target == "ts":
+                self.assertTrue(report["checks"]["typecheck"]["passed"])
+                self.assertIn("TS2345", report["checks"]["pow-control"]["diagnostic"])
+
+
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
