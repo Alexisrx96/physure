@@ -70,19 +70,23 @@ pub fn transpile_static(
     if let Target::JavaWithClass(name) = &target {
         java::validate_class_name(name)?;
     }
-    if export.is_some() && target != Target::Python {
+    if export.is_some() && !matches!(target, Target::Python | Target::Rust) {
         return Err(CodegenError::Generic(format!(
             "unsupported callable target {target:?}"
         )));
     }
     let compiled =
-        lower::static_program(program, export).map_err(|CodegenError::Generic(message)| {
+        lower::static_program(program, export, &target).map_err(|CodegenError::Generic(message)| {
             CodegenError::Generic(format!("{target:?} static translation: {message}"))
         })?;
     if let Some(spec) = export {
         let (program, fixed) = fix_global_constants(&compiled)?;
-        let code = python::PythonTranspiler.callable(&program, spec)?;
-        return Ok(format!("{}{code}", fixed_constants_header(&fixed, "#")));
+        let (code, comment) = match target {
+            Target::Python => (python::PythonTranspiler.callable(&program, spec)?, "#"),
+            Target::Rust => (rust::callable(&program, spec)?, "//"),
+            _ => unreachable!(),
+        };
+        return Ok(format!("{}{code}", fixed_constants_header(&fixed, comment)));
     }
     emit_script(&compiled, target)
 }

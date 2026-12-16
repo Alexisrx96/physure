@@ -5,6 +5,7 @@ From the repository root, using a fresh output directory per invocation:
       --target python --profile legacy-script --out target/quality/python
   python scripts/codegen_quality.py check --bundle target/quality/python --stage source
 
+Rust source checks require --artifacts PATH to the crate manifest.
 Python source checks require Ruff 0.15.21 on PATH or --ruff PATH.
 Java source checks also require --java-jar and --java-tools (see tests/codegen/java).
 Runtime checks require --artifacts PATH to the reviewed package manifest.
@@ -132,7 +133,7 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
         if help_run.returncode or b"--static" not in help_run.stdout:
             return finish("unsupported", "static translation is not available")
         options.append("--static")
-        if profile == "callable" and target != "python":
+        if profile == "callable" and target not in ("python", "rust"):
             return finish("unsupported", f"unsupported callable target {target}")
         if profile == "callable" and case.stage != "parse":
             # The assertion fixture checks its argument and has no result assignment.
@@ -282,12 +283,6 @@ def verify(root: Path, record: dict) -> None:
 def python_source(sources: list[Path], profile: str, ruff: str) -> dict:
     """Check the actual files. Use scratch space only for bytecode and a lint control."""
     config = ROOT / "physure-python" / "pyproject.toml"
-    golden = (
-        POLICY
-        / "golden"
-        / "python"
-        / ("callable" if profile == "callable" else "script")
-    )
     sources = [p.resolve() for p in sources]
     original = {str(p): digest(p.read_bytes()) for p in sources}
     report = {
@@ -348,24 +343,7 @@ def python_source(sources: list[Path], profile: str, ruff: str) -> dict:
                 }
                 if any(digest(p.read_bytes()) != original[str(p)] for p in sources):
                     raise ValueError(f"{name} changed a generated source file")
-        differences = []
-        for source in sources:
-            snapshot = golden / source.name
-            if not snapshot.is_file():
-                differences.append(f"Missing reviewed snapshot {snapshot}\n")
-                continue
-            differences.extend(
-                difflib.unified_diff(
-                    snapshot.read_text(encoding="utf-8").splitlines(keepends=True),
-                    source.read_text(encoding="utf-8").splitlines(keepends=True),
-                    fromfile=str(snapshot),
-                    tofile=str(source),
-                )
-            )
-        report["checks"]["snapshots"] = {
-            "passed": not differences,
-            "diagnostic": "".join(differences),
-        }
+        report["checks"]["snapshots"] = snapshot_diff("python", profile, sources)
         report["status"] = (
             "passed"
             if all(c["passed"] for c in report["checks"].values())
@@ -662,6 +640,13 @@ def launch(history, stage, args, work, *, inputs=None, guarded=False, allow_exit
             ("PYTHON", "PHYSURE", "PHS_", "NODE_", "JAVA_TOOL", "CLASSPATH")
         )
     }
+    for key in (
+        "CARGO_TARGET_DIR",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "RUSTC_WRAPPER",
+    ):
+        env.pop(key, None)
     if guarded:
         env[GUARD] = "1"
     if stage in ("runtime", "control"):
@@ -761,26 +746,177 @@ def prepare(target, package, work, history):
         shutil.copyfile(work / "package/Cargo.lock", work / "Cargo.lock")
 
 
-def rust_program(history, work, source):
-    # Each submitted script is the complete binary crate root.
+def rust_input(work, case, source, profile):
+    """Use the emitted file as a binary root or a separately imported module."""
     path = work / "src/bin" / source.name
+    if profile == "callable":
+        path = work / "src" / source.name
+        arguments = ", ".join(f"&args[{i}]" for i in range(len(case.parameters)))
+        client = work / "src/bin" / source.name
+        client.write_text(
+            '#[path = "../../consumer.rs"]\nmod consumer;\n'
+            f'#[path = "../{source.name}"]\nmod submitted;\n\n'
+            "fn main() -> Result<(), Box<dyn std::error::Error>> {\n"
+            f"    consumer::run({len(case.parameters)}, |args| submitted::{case.id}({arguments}))\n"
+            "}\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     shutil.copyfile(source, path)
+    return path
+
+
+def rust_lock(history, work):
     launch(
         history,
         "compile",
         ["cargo", "metadata", "--offline", "--format-version", "1"],
         work,
     )
+    lock = (work / "Cargo.lock").read_bytes()
+    selected = [
+        p for p in tomllib.loads(lock.decode())["package"] if p["name"] == "physure"
+    ]
+    if len(selected) != 1 or "source" in selected[0]:
+        raise StageFailure("compile", "Cargo selected a different physure package")
+    return digest(lock)
+
+
+def rust_program(history, work, source, case, profile):
+    path = rust_input(work, case, source, profile)
+    lock = rust_lock(history, work)
     launch(
         history,
         "compile",
         ["cargo", "build", "--offline", "--locked", "--bin", source.stem],
         work,
     )
+    if (
+        path.read_bytes() != source.read_bytes()
+        or digest((work / "Cargo.lock").read_bytes()) != lock
+    ):
+        raise StageFailure("compile", "Rust input or lock changed")
     executable = (
         work / "target/debug" / (source.stem + (".exe" if os.name == "nt" else ""))
     )
     return [executable], executable
+
+
+def snapshot_diff(target, profile, sources):
+    folder = (
+        POLICY / "golden" / target / ("callable" if profile == "callable" else "script")
+    )
+    differences = []
+    for source in sources:
+        snapshot = folder / source.name
+        if not snapshot.is_file():
+            differences.append(f"Missing reviewed snapshot {snapshot}\n")
+            continue
+        differences.extend(
+            difflib.unified_diff(
+                snapshot.read_text(encoding="utf-8").splitlines(keepends=True),
+                source.read_text(encoding="utf-8").splitlines(keepends=True),
+                fromfile=str(snapshot),
+                tofile=str(source),
+            )
+        )
+    return {"passed": not differences, "diagnostic": "".join(differences)}
+
+
+def rust_source(sources, profile, package):
+    history = []
+    report = {
+        "status": "failed",
+        "history": history,
+        "checks": {},
+        "package_sha256": digest(package.read_bytes()),
+        "files": {str(p): digest(p.read_bytes()) for p in sources},
+    }
+    with tempfile.TemporaryDirectory(prefix="physure-rust-") as tmp:
+        work = Path(tmp)
+        try:
+            prepare("rust", package, work, history)
+            by_stem = {case.stem: case for case in cases()}
+            paths = {p: rust_input(work, by_stem[p.stem], p, profile) for p in sources}
+            report["lock_sha256"] = rust_lock(history, work)
+            report["tools"] = {
+                tool: version(*command)
+                for tool, command in {
+                    "rustfmt": ["rustfmt", "--version"],
+                    "clippy": ["cargo", "clippy", "--version"],
+                    "cargo": ["cargo", "--version"],
+                    "rustc": ["rustc", "--version"],
+                }.items()
+            }
+            pins = tomllib.loads(TOOLS.read_text(encoding="utf-8"))
+            if any(
+                report["tools"][key].split()[1] != pins[key]
+                for key in ("cargo", "rustc")
+            ):
+                raise ValueError("Rust toolchain mismatch")
+            flags = [
+                "--",
+                "-D",
+                "warnings",
+                "-D",
+                "clippy::unwrap_used",
+                "-D",
+                "clippy::expect_used",
+                "-D",
+                "clippy::panic",
+            ]
+            clippy = ["cargo", "clippy", "--locked", "--offline", "--no-deps"]
+            commands = {
+                "format": ["cargo", "fmt", "--all", "--", "--check"],
+                "lint": [*clippy, "--all-targets", *flags],
+                "build": ["cargo", "build", "--locked", "--offline"],
+            }
+            for key, cmd in commands.items():
+                run = launch(history, "compile", cmd, work, allow_exit=True)
+                report["checks"][key] = {
+                    "passed": run["exit"] == 0,
+                    "diagnostic": run["stdout"] + run["stderr"],
+                }
+            for key, body in [
+                ("unused_mut", 'let mut x = 1; println!("{x}");'),
+                (
+                    "unwrap_used",
+                    'let x = std::env::var("PHS"); println!("{}", x.unwrap());',
+                ),
+            ]:
+                (work / "src/bin/control.rs").write_text(
+                    "fn main() { " + body + " }\n", encoding="utf-8"
+                )
+                run = launch(
+                    history,
+                    "compile",
+                    [*clippy, "--bin", "control", *flags],
+                    work,
+                    allow_exit=True,
+                )
+                report["checks"][key] = {
+                    "passed": run["exit"] != 0 and key in run["stderr"],
+                    "diagnostic": run["stderr"],
+                }
+            if any(
+                digest(path.read_bytes()) != report["files"][str(src)]
+                or src.read_bytes() != path.read_bytes()
+                for src, path in paths.items()
+            ):
+                raise ValueError("Rust source changed during checks")
+            report["checks"]["snapshots"] = snapshot_diff("rust", profile, sources)
+            if all(check["passed"] for check in report["checks"].values()):
+                report["status"] = "passed"
+        except (
+            OSError,
+            ValueError,
+            StageFailure,
+            tarfile.TarError,
+            subprocess.SubprocessError,
+        ) as exc:
+            report["reason"] = str(exc)
+            report["status"] = "blocked"
+    return report
 
 
 def run_case(case, source, target, profile, work, expected, guard):
@@ -791,7 +927,7 @@ def run_case(case, source, target, profile, work, expected, guard):
     original = digest(source.read_bytes())
     details["emitted_sha256"] = original
     try:
-        if profile == "callable" and target != "python":
+        if profile == "callable" and target not in ("python", "rust"):
             return dict(details, status="blocked", stage="unsupported")
         artifact = path
         if target == "python":
@@ -829,7 +965,7 @@ def run_case(case, source, target, profile, work, expected, guard):
             launch(history, "compile", ["node", "--check", source.name], work)
             cmd = ["node", "consumer." + EXTENSIONS[target], source.name]
         else:
-            cmd, artifact = rust_program(history, work, path)
+            cmd, artifact = rust_program(history, work, path, case, profile)
         before = digest(artifact.read_bytes())
         details["artifact_sha256"] = before
         if digest(path.read_bytes()) != original:
@@ -852,9 +988,22 @@ def run_case(case, source, target, profile, work, expected, guard):
             raise StageFailure("runtime", "artifact changed during execution")
         if TRAP in result["stderr"]:
             return dict(details, guard_hit=True, reason="interpreter entered")
-        if result["exit"] or result["stdout_truncated"] or result["stderr_truncated"]:
+        rust_error = None
+        if target == "rust" and profile != "callable" and result["stderr"]:
+            rust_error = {65: "unit_mismatch", 66: "assertion_failed"}.get(
+                result["exit"]
+            )
+        if (
+            (result["exit"] and not rust_error)
+            or result["stdout_truncated"]
+            or result["stderr_truncated"]
+        ):
             raise StageFailure("runtime", "unexpected exit or truncated output")
-        if target == "python":
+        if target == "rust" and profile == "callable":
+            observations = json.loads(result["stdout"])["observations"]
+            if result["stderr"]:
+                raise StageFailure("runtime", "unexpected Rust client diagnostic")
+        elif target == "python":
             data = json.loads(result["stdout"])
             observations = data["observations"]
             details["loaded"] = data["loaded"]
@@ -870,7 +1019,9 @@ def run_case(case, source, target, profile, work, expected, guard):
         else:
             lines = result["stdout"].splitlines()
             diagnostic = result["stderr"].strip()
-            if diagnostic.startswith("gap:"):
+            if rust_error:
+                observations = [{"error": rust_error}]
+            elif diagnostic.startswith("gap:"):
                 observations = [{"gap": diagnostic[4:]}]
             elif diagnostic == "assertion_failed":
                 observations = [{"error": diagnostic}]
@@ -884,7 +1035,7 @@ def run_case(case, source, target, profile, work, expected, guard):
                 judge(
                     "runtime",
                     observations,
-                    expected["answers"],
+                    expected.get(target + "_answers", expected["answers"]),
                     expected.get(target + "_aliases"),
                 )
             )
@@ -1127,6 +1278,7 @@ def check(
     java_jar: Path | None = None,
     java_tools_dir: Path | None = None,
     ruff: str = "ruff",
+    artifacts: Path | None = None,
 ) -> None:
     records = verified_bundle(bundle)
     if stage != "source":
@@ -1142,6 +1294,31 @@ def check(
         if r["status"] == "captured"
     ]
     record = next(iter(records.values()))
+    if record["target"] == "rust" and sources:
+        if artifacts is None:
+            raise ValueError("Rust source checks require --artifacts")
+        package = runtime_packages(artifacts, record)["distribution"]
+        report = rust_source(
+            sources, record["profile"], (artifacts.parent / package["file"]).resolve()
+        )
+        report.update(
+            revision=record["revision"],
+            profile=record["profile"],
+            source_status=report["status"],
+            generation_failures=failures.copy(),
+            policy_sha256=record["policy_sha256"],
+        )
+        if failures:
+            report["status"] = "failed"
+        (bundle / "rust-source.json").write_text(
+            json.dumps(report, indent=2) + "\n", encoding="utf-8"
+        )
+        print("Rust source checks", report["source_status"])
+        if "reason" in report:
+            failures.append(report["reason"])
+        for name, result in report["checks"].items():
+            if not result["passed"]:
+                failures.append(f"{name}: {result['diagnostic']}")
     if record["target"] == "python":
         report = (
             python_source(sources, record["profile"], ruff)
@@ -1189,7 +1366,7 @@ def check(
                 failures.append(f"{name}: {result['diagnostic']}")
     if failures:
         raise ValueError("; ".join(failures))
-    if record["target"] != "python":
+    if record["target"] not in ("python", "rust"):
         print(f"{stage} preflight: {len(records)} records verified (integrity only)")
 
 
@@ -1256,7 +1433,14 @@ def main():
             for key, result in report["results"].items():
                 print(key, result)
             return int(report["status"] != "passed")
-        check(args.bundle, args.stage, args.java_jar, args.java_tools, args.ruff)
+        check(
+            args.bundle,
+            args.stage,
+            args.java_jar,
+            args.java_tools,
+            args.ruff,
+            args.artifacts,
+        )
         return 0
 
     phs = args.phs.resolve()

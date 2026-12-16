@@ -398,17 +398,17 @@ fn problem(line: usize, message: impl std::fmt::Display) -> CodegenError {
 // A callable uses the caller's quantities in place of the selected declarations.
 // Resolve these before removing anything, so duplicate assignments cannot silently
 // change which initializer was selected.
-fn validate_export(program: &Program, spec: &ExportSpec) -> Result<(), CodegenError> {
-    let mut scope = Scope::new(&Target::Python);
+fn validate_export(program: &Program, spec: &ExportSpec, target: &Target) -> Result<(), CodegenError> {
+    let mut scope = Scope::new(target);
     if spec.function.is_empty()
         || !spec
             .function
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        || scope.allocate(&Target::Python, std::slice::from_ref(&spec.function))[0] != spec.function
+        || scope.allocate(target, std::slice::from_ref(&spec.function))[0] != spec.function
     {
         return Err(CodegenError::Generic(format!(
-            "invalid Python function name '{}'",
+            "invalid {target:?} function name '{}'",
             spec.function
         )));
     }
@@ -445,7 +445,7 @@ fn validate_export(program: &Program, spec: &ExportSpec) -> Result<(), CodegenEr
             }
             Statement::Expr(Expr::FunctionCall { name, .. })
                 if matches!(name.as_str(), "assert" | "exact_assert") => {}
-            _ => return Err(problem(line, "unsupported statement in Python callable")),
+            _ => return Err(problem(line, "unsupported statement in callable")),
         }
     }
     for name in spec.inputs.iter().chain(std::iter::once(&spec.result)) {
@@ -667,9 +667,10 @@ impl StaticScript {
 pub(super) fn static_program(
     program: &Program,
     export: Option<&ExportSpec>,
+    target: &Target,
 ) -> Result<Program, CodegenError> {
     if let Some(spec) = export {
-        validate_export(program, spec)?;
+        validate_export(program, spec, target)?;
     }
     let mut state = StaticScript::default();
     let mut statements = Vec::new();
@@ -730,4 +731,34 @@ pub(super) fn static_program(
         statements: all,
         lines: all_lines,
     })
+}
+
+pub(super) fn callable(
+    program: &Program,
+    spec: &ExportSpec,
+    target: &Target,
+) -> Result<FunctionDefNode, CodegenError> {
+    // Introduce the parameters before allocating target names. This lets input
+    // references, locals and the selected result share one lexical scope.
+    let mut body_stmts = program.statements.clone();
+    body_stmts.push(Statement::Return(Expr::Identifier(spec.result.clone())));
+    let function = FunctionDefNode {
+        name: spec.function.clone(),
+        params: spec.inputs.clone(),
+        param_units: vec![None; spec.inputs.len()],
+        body_stmts,
+        body_lines: program.lines.clone(),
+        decorators: Vec::new(),
+        doc: None,
+        scope: None,
+    };
+    let wrapper = Program {
+        statements: vec![Statement::FunctionDef(function)],
+        lines: vec![0],
+    };
+    let mut lowered = lower(&wrapper, target)?;
+    let Statement::FunctionDef(f) = lowered.program.statements.remove(0) else {
+        unreachable!()
+    };
+    Ok(f)
 }

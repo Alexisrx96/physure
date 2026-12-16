@@ -441,28 +441,7 @@ impl Emitter {
 
 impl PythonTranspiler {
     pub(super) fn callable(&self, program: &Program, spec: &super::ExportSpec) -> Result<String, CodegenError> {
-        // Introduce the parameters before allocating target names. This lets input
-        // references, locals and the selected result share one lexical scope.
-        let mut body_stmts = program.statements.clone();
-        body_stmts.push(Statement::Return(Expr::Identifier(spec.result.clone())));
-        let function = FunctionDefNode {
-            name: spec.function.clone(),
-            params: spec.inputs.clone(),
-            param_units: vec![None; spec.inputs.len()],
-            body_stmts,
-            body_lines: program.lines.clone(),
-            decorators: Vec::new(),
-            doc: None,
-            scope: None,
-        };
-        let wrapper = Program {
-            statements: vec![Statement::FunctionDef(function)],
-            lines: vec![0],
-        };
-        let lowered = super::lower::lower(&wrapper, &super::Target::Python)?;
-        let Statement::FunctionDef(f) = &lowered.program.statements[0] else {
-            unreachable!()
-        };
+        let f = super::lower::callable(program, spec, &super::Target::Python)?;
         let params = f
             .params
             .iter()

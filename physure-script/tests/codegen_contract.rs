@@ -30,7 +30,7 @@ fn names_preserve_bindings() {
         );
         let operation = match target {
             Target::Python => format!("{a} - {b}"),
-            Target::Rust => format!("&({a}) - &({b})"),
+            Target::Rust => format!("{a}.sub(&{b})"),
             _ => format!("{a}.subtract({b})"),
         };
         assert!(code.contains(&operation), "{code}");
@@ -108,10 +108,12 @@ fn precedence_is_observable() {
     let source = "first = 10 m - (4 m - 1 m)\nsecond = (10 m - 4 m) - 1 m";
     for target in TARGETS {
         let code = emit(source, target.clone());
+        // A long Rust method chain can continue on the next line.
+        let code = code.replace("\n        .", ".");
         let operations: Vec<_> = code.lines().filter(|line| line.contains(" = ")).collect();
         let (a, b) = match target {
             Target::Python => (" - (Q_(4.0", " - Q_(4.0"),
-            Target::Rust => (" - &((&(", " - &(Quantity::new(4.0"),
+            Target::Rust => (".sub(&Quantity::new(4.0, \"m\")?.sub(", ".sub(&Quantity::new(4.0, \"m\")?)"),
             _ => (".subtract(", ")).subtract("),
         };
         assert!(operations.iter().any(|line| line.contains(a)), "{code}");
@@ -464,4 +466,51 @@ fn python_callable_has_no_import_effects() {
             .all(|line| line == "from physure import Quantity" || line.starts_with("def distance(")),
         "{code}"
     );
+}
+
+fn exported(source: &str, target: Target, inputs: &[&str], name: &str) -> Result<String, String> {
+    use physure_script::codegen::{transpile_static, ExportSpec};
+    let spec = ExportSpec {
+        function: name.to_owned(),
+        inputs: inputs.iter().map(|s| s.to_string()).collect(),
+        result: "result".into(),
+    };
+    transpile_static(&parse_phs(source).unwrap(), target, Some(&spec)).map_err(|e| e.to_string())
+}
+
+#[test]
+fn rust_fallible_arithmetic() {
+    let code = exported(
+        include_str!("../../tests/codegen/inputs/distance.phs"),
+        Target::Rust,
+        &["speed", "time"],
+        "distance",
+    )
+    .unwrap();
+    assert!(
+        code.contains("pub fn distance(speed: &Quantity, time: &Quantity) -> PhysureResult<Quantity>"),
+        "{code}"
+    );
+    assert!(code.contains("speed.mul(time)?.to(\"m\")"), "{code}");
+    let mismatch = exported(
+        include_str!("../../tests/codegen/inputs/mismatch.phs"),
+        Target::Rust,
+        &["left", "right"],
+        "combine",
+    )
+    .unwrap();
+    assert!(mismatch.contains("left.add(right)"), "{mismatch}");
+    let alias = exported(
+        "x = 2 m\nalias = x\nresult = alias - x",
+        Target::Rust,
+        &["x"],
+        "difference",
+    )
+    .unwrap();
+    for code in [code, mismatch, alias] {
+        for forbidden in ["unwrap(", "expect(", "panic!", "println!", "let mut", "fn main"] {
+            assert!(!code.contains(forbidden), "{code}");
+        }
+    }
+    assert!(exported("x = 1 m\nresult = x", Target::Rust, &["x"], "match").is_err());
 }
