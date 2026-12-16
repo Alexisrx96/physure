@@ -76,12 +76,16 @@ fn two_bools_compare_with_the_target_s_own_operator() {
 }
 
 #[test]
-fn a_program_the_interpreter_refuses_is_not_transpiled() {
-    // `transpile` runs the program first: a zero without a unit and a level against a plain number stop it there
+fn only_legacy_translation_executes_invalid_comparisons() {
+    let legacy_error = |source: &str, target: Target| {
+        let program = parse_phs(source).unwrap();
+        transpile(&program, target.clone()).unwrap();
+        physure_script::transpile_legacy(&program, target).unwrap_err().to_string()
+    };
     for target in [Target::Rust, Target::Python, Target::Java, Target::JavaScript, Target::TypeScript] {
-        let zero = emit("x = 2 m\nbigger = x > 0\n", target.clone()).unwrap_err();
+        let zero = legacy_error("x = 2 m\nbigger = x > 0\n", target.clone());
         assert!(zero.contains("a zero needs a unit"), "{zero}");
-        let level = emit("same = 20 dB == 100\n", target).unwrap_err();
+        let level = legacy_error("same = 20 dB == 100\n", target);
         assert!(level.contains("write the level with its unit"), "{level}");
     }
 }

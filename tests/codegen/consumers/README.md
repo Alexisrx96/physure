@@ -9,7 +9,7 @@ python scripts/codegen_quality.py capture --phs target/debug/phs --target python
 python scripts/codegen_quality.py check --bundle target/quality/python-callable --stage runtime --artifacts target/packages/python.json
 ```
 
-On Windows use `target/debug/phs.exe`. For printed programs use `--profile static-script` and a separate bundle per target. The driver generates each file twice to check determinism. The runtime check uses one unchanged output from that capture. Repeat capture after changes to fixtures, expectations, consumers or build identity.
+On Windows use `target/debug/phs.exe`. Use a separate bundle for each target and profile. For a printed program use `--profile default-script` to check the bare command or `--profile static-script` to check explicit `--static`. Both must emit the assertion and unit mismatch cases so the target reports the error. The `callable` profile also runs the ordered input variants. The driver generates each file twice to check determinism. The runtime check uses one unchanged output from that capture. Repeat capture after changes to fixtures, expectations, consumers or build identity.
 
 | Target | Distribution | Configuration to hash | Runtime requirements |
 | --- | --- | --- | --- |
@@ -80,7 +80,7 @@ The driver runs the distribution first. For each build a separate process delibe
 | JavaScript and TypeScript | Both use the packed Node WASM module. The instrumented module is always armed because WASM has no process environment. The control must exit 1 and log the interpreter trap. |
 | Rust | The published core crate has no interpreter dependency. Both test consumers use the same packaged crate and the same separately archived interpreter sources. The second build enables `physure-script/codegen-guard` on the test dependency. The collector checks the build commands for both binaries and requires distinct control hashes and a guarded exit of 86. |
 
-Java and WASM may enter the interpreter during registry initialization. The control covers that path too. The driver checks both expression and statement entry in the feature-gated interpreter. Generation has its own contract test. Legacy translation can execute PHS and remains outside the independence claim.
+Java and WASM may enter the interpreter during registry initialization. The control covers that path too. The driver checks both expression and statement entry in the feature-gated interpreter. Generation has its own contract test. The `legacy-script` profile explicitly requests `--legacy`, which executes PHS during generation. Only use it on trusted scripts. For the two fixtures with a `legacy_diagnostic` the driver requires exit 1, that exact diagnostic and no output on both attempts. These refusals count as zero executions. Legacy runtime reports remain blocked for independence even when the compatibility check passes.
 
 ### Reading runtime.json
 

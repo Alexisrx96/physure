@@ -462,6 +462,8 @@ type Equation = (Node, Node);
 
 #[derive(Default)]
 struct StaticScript {
+    script: bool,
+    declared: HashSet<String>,
     equations: HashMap<String, Equation>,
     signatures: HashMap<String, Vec<String>>,
     functions: Vec<FunctionDefNode>,
@@ -621,6 +623,9 @@ impl StaticScript {
                 } else if super::as_comparison_op(expr).is_none()
                     && super::as_logical_op(expr).is_none()
                     && !matches!(name.as_str(), "assert" | "exact_assert")
+                    && !(self.script
+                        && (self.declared.contains(name)
+                            || crate::reserved::CORE_FUNCTIONS.contains(&name.as_str())))
                 {
                     return Err(problem(line, format!("unsupported static call '{name}'")));
                 }
@@ -640,6 +645,12 @@ impl StaticScript {
             }
             Expr::Quantity(q) => super::refuse_literal(q).map_err(|e| problem(line, e))?,
             Expr::Bool(_) => {}
+            Expr::ForExpr { var, iterable, body } if self.script => {
+                self.check_expr(iterable, line, locals, interpolated)?;
+                locals.push(var.clone());
+                self.check_expr(body, line, locals, interpolated)?;
+                locals.pop();
+            }
             Expr::ForExpr { .. } => return Err(problem(line, "unsupported static comprehension")),
         }
         Ok(())
@@ -672,7 +683,10 @@ pub(super) fn static_program(
     if let Some(spec) = export {
         validate_export(program, spec, target)?;
     }
-    let mut state = StaticScript::default();
+    let mut state = StaticScript {
+        script: export.is_none(),
+        ..StaticScript::default()
+    };
     let mut statements = Vec::new();
     let mut lines = Vec::new();
     for (i, stmt) in program.statements.iter().enumerate() {
@@ -692,8 +706,18 @@ pub(super) fn static_program(
                     }
                     _ => return Err(problem(line, "unsupported static import")),
                 }
-                continue;
+                // Retain aliases for native function bodies. Calls lowered
+                // symbolically at the top level no longer use the import.
+                if !state.script {
+                    continue;
+                }
+                stmt.clone()
             }
+            Statement::FunctionDef(f) if state.script && f.decorators.is_empty() => {
+                state.declared.insert(f.name.clone());
+                stmt.clone()
+            }
+            Statement::While { .. } if state.script => stmt.clone(),
             Statement::Assignment(a) if a.decorators.is_empty() => {
                 if state.equations.contains_key(&a.name) || state.solvers.contains(&a.name) {
                     return Err(problem(line, format!("cannot rebind '{}'", a.name)));

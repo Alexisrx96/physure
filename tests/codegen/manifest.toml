@@ -1,9 +1,9 @@
 # Reviewed interpreter instrumentation in b8180909, independent of artifact metadata.
 guard_sha256 = "17e96f86ae3e464a2cbbe56a7722ed7bf50725956e2ed66f8164727ffd25948d"
 targets = ["rust", "python", "java", "js", "ts"]
-profiles = ["legacy-script", "static-script", "callable"]
+profiles = ["default-script", "static-script", "callable", "legacy-script"]
 
-# Required consumer versions. The two static profiles also need paired
+# Required consumer versions. The three non-evaluating profiles also need paired
 # interpreter evidence. Legacy is a transcript and source compatibility check.
 [runtime_versions]
 rust = ["1.97.1"]
@@ -14,7 +14,7 @@ ts = ["24.16.0"]
 
 # Each variant contains fresh [magnitude, unit, uncertainty] inputs.
 # An integer reuses a prior argument in this call, preserving measurement identity.
-# Runtime expectations do not authorize a rejection during generation.
+# Only explicit --legacy may reject a runtime fixture with its exact legacy_diagnostic.
 
 [[case]]
 id = "velocity"
@@ -72,6 +72,7 @@ outcome = "quantity"
 
 [[case]]
 id = "mismatch"
+legacy_diagnostic = "Transpilation error: Codegen error: Unit mismatch: expected 'P', got 'St'"
 variants = [[["1", "P", "0"], ["1", "St", "0"]], [["1", "P", "0"], ["1", "P", "0"]]]
 source = "inputs/mismatch.phs"
 stem = "Mismatch"
@@ -81,6 +82,7 @@ outcome = "unit_mismatch"
 
 [[case]]
 id = "assertion"
+legacy_diagnostic = "Transpilation error: Codegen error: assert failed: runtime-sentinel"
 variants = [[["1", "m", "0"]], [["3", "m", "0"]]]
 source = "inputs/assertion.phs"
 stem = "Assertion"

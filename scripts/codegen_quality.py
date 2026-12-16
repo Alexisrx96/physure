@@ -2,7 +2,7 @@
 
 From the repository root, using a fresh output directory per invocation:
   python scripts/codegen_quality.py capture --phs target/debug/phs \
-      --target python --profile legacy-script --out target/quality/python
+      --target python --profile default-script --out target/quality/python
   python scripts/codegen_quality.py check --bundle target/quality/python --stage source
 
 Rust, JS and TS source checks require --artifacts PATH to the package manifest.
@@ -39,7 +39,7 @@ WEB = POLICY / "web"
 MANIFEST = POLICY / "manifest.toml"
 TOOLS = POLICY / "tools.toml"
 EXTENSIONS = {"python": "py", "rust": "rs", "java": "java", "js": "mjs", "ts": "mts"}
-PROFILES = ("legacy-script", "static-script", "callable")
+PROFILES = ("default-script", "static-script", "callable", "legacy-script")
 SUCCESS = {"captured", "expected-rejection"}
 
 
@@ -52,6 +52,21 @@ class Case:
     variants: list[list]
     stage: str
     outcome: str
+    legacy_diagnostic: str | None = None
+
+    def expected_stage(self, profile: str) -> str:
+        if profile == "legacy-script" and self.legacy_diagnostic:
+            return "generate"
+        return self.stage
+
+    def accepts_rejection(self, profile: str, error: str) -> bool:
+        if self.expected_stage(profile) == "generate":
+            return error == self.legacy_diagnostic
+        return (
+            self.stage == "parse"
+            and self.outcome == "syntax"
+            and syntax_diagnostic(error)
+        )
 
 
 def cases() -> list[Case]:
@@ -112,6 +127,25 @@ def syntax_diagnostic(error: str) -> bool:
     )
 
 
+def profile_options(profile: str, case: Case) -> list[str]:
+    if profile == "default-script":
+        return []
+    if profile == "legacy-script":
+        return ["--legacy"]
+    if profile == "static-script" or case.stage == "parse":
+        return ["--static"]
+    # The assertion fixture checks its argument and has no result assignment.
+    return [
+        "--static",
+        "--function",
+        case.id,
+        "--inputs",
+        ",".join(case.parameters),
+        "--result",
+        "distance" if case.id == "assertion" else "result",
+    ]
+
+
 def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
     """Never let a previous invocation supply a file for a new result."""
     root.mkdir(parents=True, exist_ok=False)
@@ -122,7 +156,7 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
         "fixture": case.id,
         "target": target,
         "profile": profile,
-        "expected_stage": case.stage,
+        "expected_stage": case.expected_stage(profile),
         "expected_outcome": case.outcome,
         "input_sha256": digest(source),
         "emitted_sha256": None,
@@ -138,34 +172,21 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
         return record
 
     command = (str(phs.resolve()),) if isinstance(phs, Path) else phs
-    options = []
     if profile not in PROFILES:
         return finish("unsupported", f"unknown profile {profile}")
-    if profile != "legacy-script":
-        # Do not send a script to an old CLI which could ignore --static and
-        # execute it. Also require explicit profile acknowledgement on success.
-        try:
-            help_run = subprocess.run(
-                [*command, "--help"], cwd=root, capture_output=True, timeout=10
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return finish("blocked", str(exc))
-        if help_run.returncode or b"--static" not in help_run.stdout:
-            return finish("unsupported", "static translation is not available")
-        options.append("--static")
-        if profile == "callable" and case.stage != "parse":
-            # The assertion fixture checks its argument and has no result assignment.
-            result = "distance" if case.id == "assertion" else "result"
-            options.extend(
-                [
-                    "--function",
-                    case.id,
-                    "--inputs",
-                    ",".join(case.parameters),
-                    "--result",
-                    result,
-                ]
-            )
+    # Older CLIs interpret bare scripts. Check capabilities before sending input.
+    try:
+        help_run = subprocess.run(
+            [*command, "--help"], cwd=root, capture_output=True, timeout=10
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return finish("blocked", str(exc))
+    required = (
+        b"--legacy" if profile in ("legacy-script", "default-script") else b"--static"
+    )
+    if help_run.returncode or required not in help_run.stdout:
+        return finish("unsupported", f"{profile} translation is not available")
+    options = profile_options(profile, case)
     outputs = []
     for index in (1, 2):
         work = root / str(index)
@@ -206,23 +227,18 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
             return finish("input-changed")
         if run.returncode:
             if (
-                case.stage == "parse"
-                and case.outcome == "syntax"
-                and run.returncode == 1
-                and syntax_diagnostic(error)
+                run.returncode == 1
+                and case.accepts_rejection(profile, error)
                 and not out.exists()
                 and not out.is_symlink()
             ):
-                stage["name"] = "parse"
+                stage["name"] = record["expected_stage"]
                 record["diagnostics"].append(error)
                 continue
             return finish("compiler-error", error or f"exit {run.returncode}")
-        if case.stage == "parse":
+        if record["expected_stage"] != "runtime":
             return finish("unexpected-success")
-        if (
-            options
-            and f"Generated profile: {profile}".encode() not in run.stdout.splitlines()
-        ):
+        if f"Generated profile: {profile}".encode() not in run.stdout.splitlines():
             return finish(
                 "unsupported", "compiler did not confirm the requested profile"
             )
@@ -257,7 +273,22 @@ def verify(root: Path, record: dict) -> None:
         raise ValueError("archived input digest mismatch")
     case = next(row for row in cases() if row.id == record["fixture"])
     filename = f"{case.stem}.{EXTENSIONS[record['target']]}"
-    rejection = case.stage == "parse"
+    profile = record["profile"]
+    stage_name = case.expected_stage(profile)
+    rejection = stage_name != "runtime"
+    args = [
+        "transpile",
+        "input.phs",
+        *profile_options(profile, case),
+        "-t",
+        record["target"],
+        "-o",
+        filename,
+    ]
+    if record["expected_stage"] != stage_name or (
+        rejection and len(record["diagnostics"]) != 2
+    ):
+        raise ValueError("wrong rejection stage or diagnostics")
     if (record["status"] == "expected-rejection") != rejection:
         raise ValueError("unexpected rejection status")
     if record["output"] != (None if rejection else f"1/{filename}"):
@@ -270,23 +301,27 @@ def verify(root: Path, record: dict) -> None:
             raise ValueError("unexpected checked paths")
         if stage["input_sha256"] != record["input_sha256"]:
             raise ValueError("stage input digest mismatch")
+        command = stage["command"]
+        if command[-len(args) :] != args or any(
+            option in command[: -len(args)] for option in ("--legacy", "--static")
+        ):
+            raise ValueError("unexpected compiler command")
         if rejection:
             error = (root / str(i) / "stderr.log").read_text(encoding="utf-8").strip()
             if (
                 output.exists()
                 or output.is_symlink()
-                or not syntax_diagnostic(error)
-                or stage["name"] != "parse"
+                or not case.accepts_rejection(profile, error)
+                or stage["name"] != stage_name
+                or error != record["diagnostics"][i - 1]
                 or stage["exit"] != 1
             ):
                 raise ValueError("wrong rejection stage")
             continue
-        profile = record["profile"]
-        if profile != "legacy-script":
-            banner = f"Generated profile: {profile}".encode()
-            log = (root / str(i) / "stdout.log").read_bytes()
-            if banner not in log.splitlines() or "--static" not in stage["command"]:
-                raise ValueError("missing static compiler acknowledgement")
+        banner = f"Generated profile: {profile}".encode()
+        log = (root / str(i) / "stdout.log").read_bytes()
+        if banner not in log.splitlines():
+            raise ValueError("missing compiler profile acknowledgement")
         if (
             stage["name"] != "generate"
             or stage["emitted_sha256"] != record["emitted_sha256"]
@@ -1511,7 +1546,10 @@ def run_package(
         for case in cases():
             record = records[case.id]
             if record["status"] == "expected-rejection":
-                outcomes[case.id] = {"stage": "parse", "status": "expected-rejection"}
+                outcomes[case.id] = {
+                    "stage": record["expected_stage"],
+                    "status": "expected-rejection",
+                }
             elif record["status"] != "captured":
                 outcomes[case.id] = {
                     "stage": "generate",
@@ -1595,7 +1633,7 @@ def check_runtime(bundle: Path, artifacts: Path, java_runtime: str = "java") -> 
     results = {}
     for key, observed in public["cases"].items():
         if observed["status"] == "expected-rejection":
-            results[key] = {"status": "expected-rejection", "stage": "parse"}
+            results[key] = dict(observed)
             continue
         independent, overall = disposition(
             observed, guarded["cases"][key] if guarded else None, control
@@ -1684,7 +1722,7 @@ def verified_bundle(bundle):
         if (
             record["target"] not in EXTENSIONS
             or record["profile"] not in PROFILES
-            or record["expected_stage"] != case.stage
+            or record["expected_stage"] != case.expected_stage(record["profile"])
             or record["expected_outcome"] != case.outcome
         ):
             raise ValueError("unexpected capture contract")
@@ -1890,10 +1928,16 @@ def aggregate(manifest: Path, records: list[dict]) -> int:
             problems.append(f"missing tool identity {key}")
         hashes = {"compiler": row.get("compiler")}
         if target:
+            rejected = {
+                c["id"]
+                for c in policy["case"]
+                if c["stage"] == "parse"
+                or (key[1] == "legacy-script" and c.get("legacy_diagnostic"))
+            }
             counts = {
                 c["id"]: (
                     0
-                    if c["stage"] == "parse"
+                    if c["id"] in rejected
                     else len(c["variants"])
                     if key[1] == "callable" and key[0].startswith("runtime-")
                     else 1
@@ -1904,7 +1948,7 @@ def aggregate(manifest: Path, records: list[dict]) -> int:
                 len(counts) != len(policy["case"])
                 or row.get("cases") != counts
                 or any(
-                    c["stage"] != "parse" and not counts[c["id"]]
+                    c["id"] not in rejected and not counts[c["id"]]
                     for c in policy["case"]
                 )
                 or set(row.get("files", {})) != {k for k, v in counts.items() if v}

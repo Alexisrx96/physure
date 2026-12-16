@@ -77,15 +77,25 @@ def package_path(root, target):
 
 def legacy_compatible(report):
     """Only the compatibility profile can pass on behavior alone."""
+    refusals = {
+        case.id: {
+            "status": "expected-rejection",
+            "stage": case.expected_stage("legacy-script"),
+        }
+        for case in q.cases()
+        if case.expected_stage("legacy-script") != "runtime"
+    }
     return (
         report["profile"] == "legacy-script"
         and report["status"] == "blocked"
         and bool(report["results"])
         and all(
-            row == {"status": "expected-rejection", "stage": "parse"}
-            or row
-            == {"behavior": "passed", "independence": "blocked", "status": "blocked"}
-            for row in report["results"].values()
+            row
+            == refusals.get(
+                key,
+                {"behavior": "passed", "independence": "blocked", "status": "blocked"},
+            )
+            for key, row in report["results"].items()
         )
     )
 
@@ -335,10 +345,13 @@ def runtime_evidence(report, packages, target, profile, captured, expected, file
         key = case.id
         result = report["results"][key]
         row = public["cases"][key]
-        if case.stage == "parse":
+        stage = case.expected_stage(profile)
+        if stage != "runtime":
             require(
-                result == row == {"status": "expected-rejection", "stage": "parse"},
-                "syntax counted at wrong stage",
+                result == row == {"status": "expected-rejection", "stage": stage}
+                and (not guarded or guarded["cases"][key] == row)
+                and captured[key]["status"] == "expected-rejection",
+                f"{key}: rejection counted at wrong stage",
             )
             counts[key] = 0
             continue
@@ -438,7 +451,7 @@ def review(root, job, profile, context, expected):
         q.verify_checks(target, report["checks"], names)
         require(report["source_status"] == "passed", "failed source checks")
         result["cases"] = {
-            case.id: (0 if case.stage == "parse" else 1)
+            case.id: (0 if case.expected_stage(profile) != "runtime" else 1)
             for case in q.cases()
             if case.id not in skips
         }

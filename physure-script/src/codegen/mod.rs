@@ -42,7 +42,13 @@ pub enum Target {
     TypeScript,
 }
 
+/// Translate a script without executing it. Runtime errors belong to the target.
 pub fn transpile(program: &Program, target: Target) -> Result<String, CodegenError> {
+    transpile_static(program, target, None)
+}
+
+/// Compatibility mode for trusted scripts. This executes PHS during generation.
+pub fn transpile_legacy(program: &Program, target: Target) -> Result<String, CodegenError> {
     // Reject an invalid output target before the legacy equation pass can run any statement.
     if let Target::JavaWithClass(name) = &target {
         java::validate_class_name(name)?;

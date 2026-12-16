@@ -748,3 +748,81 @@ else:
         .unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
 }
+
+#[test]
+fn default_scripts_defer_errors_and_legacy_requires_an_explicit_opt_in() {
+    let dir = TempDir::new("default_script");
+    for (source, legacy_error) in [
+        (
+            include_str!("../../tests/codegen/inputs/assertion.phs"),
+            "runtime-sentinel",
+        ),
+        (include_str!("../../tests/codegen/inputs/mismatch.phs"), "Unit mismatch"),
+    ] {
+        dir.write("input.phs", source);
+        for (target, ext) in [
+            ("rust", "rs"),
+            ("python", "py"),
+            ("java", "java"),
+            ("js", "mjs"),
+            ("ts", "mts"),
+        ] {
+            let file = format!("Example.{ext}");
+            let result = run_in(dir.path(), &["transpile", "input.phs", "-t", target, "-o", &file]);
+            assert!(result.status.success(), "{target}: {}", stderr(&result));
+            assert!(stdout(&result).contains("Generated profile: default-script"));
+            let emitted = std::fs::read(dir.path().join(&file)).unwrap();
+            let explicit = run_in(
+                dir.path(),
+                &["transpile", "input.phs", "--static", "-t", target, "-o", &file],
+            );
+            assert!(explicit.status.success(), "{}", stderr(&explicit));
+            assert_eq!(emitted, std::fs::read(dir.path().join(&file)).unwrap());
+            let old = format!("Legacy.{ext}");
+            let legacy = run_in(
+                dir.path(),
+                &["transpile", "input.phs", "--legacy", "-t", target, "-o", &old],
+            );
+            assert!(
+                !legacy.status.success() && stderr(&legacy).contains(legacy_error),
+                "{}",
+                stderr(&legacy)
+            );
+            assert!(!dir.path().join(&old).exists());
+        }
+    }
+}
+
+#[test]
+fn default_translation_never_retries_an_unsupported_equation_in_legacy_mode() {
+    let dir = TempDir::new("default_refusal");
+    dir.write("input.phs", "x = 1\nlaw = \"y = {x} * 2\"\n");
+    let result = run_in(dir.path(), &["input.phs", "-t", "python", "-o", "out.py"]);
+    assert!(
+        !result.status.success() && stderr(&result).contains("dynamic equation"),
+        "{}",
+        stderr(&result)
+    );
+    assert!(!dir.path().join("out.py").exists());
+    dir.write("input.phs", "x = 1 m\n");
+    for args in ["--static --legacy", "--legacy --legacy", "--legacy --function x"] {
+        let mut cmd = vec!["transpile", "input.phs", "-o", "out.py"];
+        cmd.extend(args.split_whitespace());
+        let result = run_in(dir.path(), &cmd);
+        assert!(
+            !result.status.success() && stderr(&result).contains("--legacy"),
+            "{args}: {}",
+            stderr(&result)
+        );
+        assert!(!dir.path().join("out.py").exists());
+    }
+    let missing = run_in(dir.path(), &["transpile", "input.phs", "-o", "--legacy"]);
+    assert!(!missing.status.success() && stderr(&missing).contains("missing value"));
+    assert!(!dir.path().join("--legacy").exists());
+    let old = run_in(dir.path(), &["transpile", "--legacy", "input.phs", "-o", "out.py"]);
+    assert!(
+        old.status.success() && stdout(&old).contains("Generated profile: legacy-script"),
+        "{}",
+        stderr(&old)
+    );
+}

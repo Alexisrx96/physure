@@ -276,7 +276,7 @@ fn static_generation_never_evaluates() {
         let program = parse_phs("value = 2 m").unwrap();
         match mode.as_str() {
             "legacy" => {
-                transpile(&program, Target::Python).unwrap();
+                physure_script::transpile_legacy(&program, Target::Python).unwrap();
             }
             "expression" => {
                 let interpreter = physure_script::PhsInterpreter::default();
@@ -305,6 +305,7 @@ fn static_generation_never_evaluates() {
                         "use solve from calc\nlaw = \"V = R * I\"\nresistance = solve(law, \"R\")\nresult = resistance(I = 2 A, V = 8 V)",
                     ] {
                         let code = transpile_static(&parse_phs(source).unwrap(), target.clone(), None).unwrap();
+                        assert_eq!(transpile(&parse_phs(source).unwrap(), target.clone()).unwrap(), code);
                         assert!(!code.contains("solve(") && !code.contains("law = \"") && !code.contains("eval_phs("), "{code}");
                         if source.contains("pi *") { assert!(code.contains("3.14159"),"{code}"); }
                     }
@@ -605,5 +606,19 @@ fn runtime_guard_terminates_before_foreign_code_can_swallow_entry() {
         let output = cmd.output().unwrap();
         assert_eq!(output.status.code(), Some(86));
         assert!(String::from_utf8_lossy(&output.stderr).contains(&format!("interpreter entry forbidden: {kind}")));
+    }
+}
+
+#[test]
+fn default_scripts_emit_runtime_errors_in_all_targets() {
+    for source in [
+        include_str!("../../tests/codegen/inputs/assertion.phs"),
+        include_str!("../../tests/codegen/inputs/mismatch.phs"),
+    ] {
+        let program = parse_phs(source).unwrap();
+        for target in TARGETS {
+            let expected = physure_script::codegen::transpile_static(&program, target.clone(), None).unwrap();
+            assert_eq!(transpile(&program, target).unwrap(), expected);
+        }
     }
 }

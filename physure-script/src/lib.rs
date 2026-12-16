@@ -20,7 +20,7 @@ pub mod limits;
 pub mod plugin;
 pub mod report;
 
-pub use codegen::{transpile, Target};
+pub use codegen::{transpile, transpile_legacy, Target};
 pub use ast::{Expr, Program, Statement};
 pub use check::{check_program, check_source, Diagnostic, Severity};
 pub use debug::{DebugAction, DebugContext, DebugHook, StackFrame};

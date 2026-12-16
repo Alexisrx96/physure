@@ -200,18 +200,55 @@ class CaptureTests(unittest.TestCase):
         self.compiler = self.root / "compiler.py"
         self.case = quality.cases()[0]
 
-    def capture(self, body):
+    def capture(self, body, profile="legacy-script"):
         self.compiler.write_text(
-            "import sys\nfrom pathlib import Path\nout = Path(sys.argv[-1])\n" + body,
+            "import sys\nfrom pathlib import Path\nout = Path(sys.argv[-1])\n"
+            "if '--help' in sys.argv: print('--static --legacy'); sys.exit(0)\n"
+            "profile = 'legacy-script' if '--legacy' in sys.argv else 'default-script'\n"
+            "print('Generated profile: ' + profile)\n" + body,
             encoding="utf-8",
         )
         return quality.capture(
             (sys.executable, str(self.compiler)),
             self.case,
             "python",
-            "legacy-script",
+            profile,
             self.root / "bundle",
         )
+
+    def test_default_does_not_send_flags_or_accept_eager_failure(self):
+        self.case = next(case for case in quality.cases() if case.id == "assertion")
+        self.assertEqual(
+            self.capture(
+                "print('Transpilation error: Codegen error: assert failed: runtime-sentinel', file=sys.stderr); sys.exit(1)",
+                "default-script",
+            )["status"],
+            "compiler-error",
+        )
+
+    def test_default_cannot_be_relabelled_legacy(self):
+        record = self.capture("out.write_bytes(b'value = 2\\n')", "default-script")
+        self.assertEqual(record["status"], "captured")
+        quality.verify(self.root / "bundle", record)
+        command = record["stages"][0]["command"]
+        self.assertNotIn("--static", command)
+        self.assertNotIn("--legacy", command)
+        command.insert(-4, "--legacy")
+        with self.assertRaisesRegex(ValueError, "command"):
+            quality.verify(self.root / "bundle", record)
+
+    def test_legacy_refusal_requires_exact_diagnostic_both_times(self):
+        self.case = next(case for case in quality.cases() if case.id == "mismatch")
+        error = (
+            "Transpilation error: Codegen error: Unit mismatch: expected 'P', got 'St'"
+        )
+        record = self.capture(f"print({error!r}, file=sys.stderr); sys.exit(1)")
+        self.assertEqual(record["status"], "expected-rejection")
+        self.assertEqual(record["expected_stage"], "generate")
+        quality.verify(self.root / "bundle", record)
+        (self.root / "bundle/2/stderr.log").write_text("other error", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "rejection"):
+            quality.verify(self.root / "bundle", record)
 
     def test_exit_zero_requires_output(self):
         self.assertEqual(self.capture("pass")["status"], "missing-output")
@@ -258,6 +295,8 @@ class CaptureTests(unittest.TestCase):
     def test_mixed_bundle_cannot_pass(self):
         self.compiler.write_text(
             "import sys\nfrom pathlib import Path\n"
+            "if '--help' in sys.argv: print('--static --legacy'); sys.exit(0)\n"
+            "print('Generated profile: default-script')\n"
             "if Path('input.phs').read_text().strip() == 'result = 1 +':\n"
             "    print(\"Error parsing script 'input.phs': Parse error:  --> 1:13\", file=sys.stderr)\n"
             "    sys.exit(1)\n"
@@ -271,7 +310,7 @@ class CaptureTests(unittest.TestCase):
                 (sys.executable, str(self.compiler)),
                 case,
                 "python",
-                "legacy-script",
+                "default-script",
                 root,
             )
             record.update(build_identity())
@@ -400,6 +439,8 @@ class JavaSourceTests(unittest.TestCase):
             producer.write_text(
                 "import sys\nfrom pathlib import Path\n"
                 "out = Path(sys.argv[-1])\n"
+                "if '--help' in sys.argv: print('--static --legacy'); sys.exit(0)\n"
+                "print('Generated profile: legacy-script')\n"
                 "if out.stem != 'Velocity': sys.exit(1)\n"
                 f"out.write_bytes({(quality.POLICY / 'golden/java/script/Velocity.java').read_bytes()!r})\n",
                 encoding="utf-8",

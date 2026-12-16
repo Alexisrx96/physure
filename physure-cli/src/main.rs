@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
-use physure_script::codegen::{transpile_static, ExportSpec};
+use physure_script::codegen::{transpile_legacy, transpile_static, ExportSpec};
 use physure_script::{parse_phs, transpile, PhsInterpreter, PhsValue, Target};
 
 mod check;
@@ -38,6 +38,8 @@ fn print_help() {
     println!("USAGE:");
     println!("    phs <script.phs> [OPTIONS]");
     println!("    phs --repl");
+    println!("    Scripts are translated without execution by default. Runtime errors occur in the target.");
+    println!("    --legacy                 Execute trusted PHS during translation (incompatible with --static)");
     println!("    phs transpile <script.phs> [--target <rust|python|java|js|ts>] [--output <file>]");
     println!("    phs transpile <script.phs> --static [-t python|rust|java|js|ts --function NAME --inputs NAME,... --result NAME]");
     println!("    phs export <script.phs> --fn <name> [--native] [-o <dir>]");
@@ -170,8 +172,8 @@ pub(crate) fn get_flag_value(args: &[String], flag: &str) -> Option<String> {
     None
 }
 
-/// Parse static options in one pass so an option value cannot become the input path.
-fn static_options(args: &[String]) -> Result<Option<ExportSpec>, String> {
+/// Validate explicit modes before reading the input or executing trusted PHS.
+fn transpile_options(args: &[String]) -> Result<Option<ExportSpec>, String> {
     let mut values = std::collections::HashMap::new();
     let mut paths = 0;
     let mut args = args.iter().skip(1).peekable();
@@ -182,7 +184,7 @@ fn static_options(args: &[String]) -> Result<Option<ExportSpec>, String> {
         let flag = match arg.as_str() {
             "-t" => "--target",
             "-o" => "--output",
-            "--static" | "--target" | "--output" | "--function" | "--inputs" | "--result" => {
+            "--static" | "--legacy" | "--target" | "--output" | "--function" | "--inputs" | "--result" => {
                 arg.as_str()
             }
             word if word.starts_with('-') => return Err(format!("unknown option '{word}'")),
@@ -191,7 +193,7 @@ fn static_options(args: &[String]) -> Result<Option<ExportSpec>, String> {
                 continue;
             }
         };
-        let value = if flag == "--static" {
+        let value = if matches!(flag, "--static" | "--legacy") {
             ""
         } else {
             args.next()
@@ -202,6 +204,15 @@ fn static_options(args: &[String]) -> Result<Option<ExportSpec>, String> {
         if values.insert(flag, value).is_some() {
             return Err(format!("duplicate option {flag}"));
         }
+    }
+    if values.contains_key("--legacy") {
+        if ["--static", "--function", "--inputs", "--result"].iter().any(|k| values.contains_key(k)) {
+            return Err("--legacy cannot be combined with static or callable options".into());
+        }
+        if paths != 1 {
+            return Err("expected one script file path for --legacy".into());
+        }
+        return Ok(None);
     }
     if !values.contains_key("--static") {
         return Err("callable options require --static".into());
@@ -237,14 +248,15 @@ fn handle_transpile(args: &[String]) -> bool {
     let has_target_flag = args.iter().any(|a| a == "--target" || a == "-t");
 
     let static_mode = args.iter().any(|a| matches!(a.as_str(), "--static" | "--function" | "--inputs" | "--result"));
-    // Output alone is also used for HTML reports. Static translation must
+    let legacy = args.iter().any(|a| a == "--legacy");
+    // Output alone is also used for HTML reports. Translation must
     // never fall through to ordinary script execution, even without a target.
-    if !is_transpile_cmd && !has_target_flag && !static_mode {
+    if !is_transpile_cmd && !has_target_flag && !static_mode && !legacy {
         return false;
     }
 
-    let export = if static_mode {
-        static_options(args).unwrap_or_else(|error| {
+    let export = if static_mode || legacy {
+        transpile_options(args).unwrap_or_else(|error| {
             eprintln!("Transpilation error: {error}");
             exit(1);
         })
@@ -306,7 +318,9 @@ fn handle_transpile(args: &[String]) -> bool {
         }
     };
 
-    let generated = if static_mode {
+    let generated = if legacy {
+        transpile_legacy(&program, target.clone())
+    } else if static_mode {
         transpile_static(&program, target.clone(), export.as_ref())
     } else {
         transpile(&program, target.clone())
@@ -331,10 +345,16 @@ fn handle_transpile(args: &[String]) -> bool {
         Target::JavaScript => "JavaScript",
         Target::TypeScript => "TypeScript",
     };
-    if static_mode {
-        let profile = if export.is_some() { "callable" } else { "static-script" };
-        println!("Generated profile: {profile}");
-    }
+    let profile = if legacy {
+        "legacy-script"
+    } else if export.is_some() {
+        "callable"
+    } else if static_mode {
+        "static-script"
+    } else {
+        "default-script"
+    };
+    println!("Generated profile: {profile}");
     println!("✓ Transpiled '{}' -> '{}' ({} target)", script_path, out_file_path, target_name);
     true
 }
@@ -345,7 +365,7 @@ fn transpile_script_path(args: &[String]) -> Option<String> {
     args.iter()
         .enumerate()
         .skip(1)
-        .find(|(i, arg)| !(matches!(arg.as_str(), "transpile" | "--static") || is_flag(arg)) && !is_flag(&args[i - 1]))
+        .find(|(i, arg)| !(matches!(arg.as_str(), "transpile" | "--static" | "--legacy") || is_flag(arg)) && !is_flag(&args[i - 1]))
         .map(|(_, arg)| arg.clone())
 }
 
@@ -890,9 +910,9 @@ fn run_doc_generator(args: &[String]) {
 /// The commands named by a flag anywhere in the arguments (and bare `help`/`doc`/`repl`/`daemon`). True when one ran.
 fn run_flag_command(args: &[String]) -> bool {
     // With static options a bare word like "help" may name the exported function.
-    let static_mode = args.iter().any(|arg| arg == "--static");
+    let explicit_mode = args.iter().any(|arg| matches!(arg.as_str(), "--static" | "--legacy"));
     let has = |names: &[&str]| {
-        args.iter().any(|a| (!static_mode || a.starts_with('-')) && names.contains(&a.as_str()))
+        args.iter().any(|a| (!explicit_mode || a.starts_with('-')) && names.contains(&a.as_str()))
     };
     if has(&["--daemon", "-d", "daemon"]) {
         run_daemon();
