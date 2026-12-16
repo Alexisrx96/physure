@@ -564,3 +564,100 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(
             quality.disposition(passed, different, True), ("failed", "failed")
         )
+
+
+class InterpreterControls(unittest.TestCase):
+    def test_guard_needs_exact_signal_for_this_runtime(self):
+        for target, code in [
+            ("java", 86),
+            ("rust", 86),
+            ("js", 1),
+            ("ts", 1),
+            ("python", 1),
+        ]:
+            control = dict(
+                stage="control",
+                guard=True,
+                exit=code,
+                stdout="",
+                stderr="interpreter entry forbidden: statements",
+                stderr_truncated=False,
+                stdout_truncated=False,
+            )
+            self.assertTrue(quality.valid_control(target, control, True))
+            for change in [
+                dict(exit=0),
+                dict(exit=2),
+                dict(guard=False),
+                dict(stderr="panic"),
+                dict(stderr_truncated=True),
+                dict(stdout="delegation completed"),
+            ]:
+                self.assertFalse(
+                    quality.valid_control(target, dict(control, **change), True)
+                )
+            public = dict(
+                control, guard=False, exit=0, stdout="delegation completed\n", stderr=""
+            )
+            self.assertTrue(quality.valid_control(target, public, False))
+            self.assertFalse(
+                quality.valid_control(target, dict(public, stderr="other error"), False)
+            )
+
+    def test_recipe_is_specific_to_the_binding(self):
+        for target in ("rust", "java", "js", "ts", "python"):
+            public = (
+                ["build", "--features", "pyo3/extension-module"]
+                if target == "python"
+                else ["build"]
+            )
+            guarded = quality.guard_recipe(target, public)
+            self.assertNotEqual(guarded, public)
+            self.assertIn("physure-script/codegen-guard", " ".join(guarded))
+
+    def test_rust_measurement_needs_the_same_guard_feature_as_its_control(self):
+        from codegen_ci import rust_build
+
+        command = ["cargo", "build", "--offline", "--locked", "--bin", "Distance"]
+        record = {"exit": 0, "stage": "compile", "command": command}
+        assert rust_build(record, "Distance", False)
+        assert not rust_build(record, "Distance", True)
+        command.extend(["--features", "physure-script/codegen-guard"])
+        assert rust_build(record, "Distance", True)
+        assert not rust_build(record, "Distance", False)
+        assert not rust_build(record, "control", True)
+        assert not rust_build(dict(record, exit=1), "Distance", True)
+
+    def test_swallowed_interpreter_entry_fails_despite_correct_output(self):
+        case = next(c for c in quality.cases() if c.id == "distance")
+        values = [
+            dict(value=value, unit="m", uncertainty="0") for value in ("600", "300")
+        ]
+        runtime = dict(
+            exit=0,
+            stdout=json.dumps(dict(observations=values)),
+            stderr="interpreter entry forbidden: statements",
+            stdout_truncated=False,
+            stderr_truncated=False,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "runtime"
+            work.mkdir()
+            source = Path(tmp) / "Distance.mjs"
+            source.write_text(
+                'import {UnitRegistry} from "physure";\n'
+                "export function distance(speed,time) {\n"
+                '  try { new UnitRegistry().evaluate("1 + 1"); } catch {}\n'
+                '  return speed.multiply(time).convertTo("m");\n}\n',
+                encoding="utf8",
+            )
+            # Model Node after the caller caught the trap and exited successfully.
+            with patch.object(quality, "launch", side_effect=[{}, runtime]):
+                guarded = quality.run_case(
+                    case, source, "js", "callable", work, dict(answers=values), True
+                )
+        self.assertTrue(guarded["guard_hit"])
+        public = dict(status="passed", observations=values)
+        self.assertEqual(
+            quality.disposition(public, guarded, True), ("failed", "failed")
+        )

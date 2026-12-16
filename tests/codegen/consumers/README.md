@@ -67,13 +67,20 @@ Supply one JSON file per target, created by the trusted build. Paths may be abso
 }
 ```
 
-For independence evidence, add an `instrumented` sibling with the same build object, the second wheel path and digest, and the same recipe with the final argument changed to `pyo3/extension-module,physure-script/codegen-guard`. Keep the wheels in separate directories. Include an additional field inside that sibling, `"instrumentation": {"file": "guard.diff", "sha256": "<patch hash>"}`. Recreate the reviewed diff as raw Git output with LF endings.
+### Proving interpreter independence
 
-```sh
-git diff --abbrev=8 --output=target/packages/guard.diff 394a82d2 aefe5c22 -- physure-script/Cargo.toml physure-script/src/interpreter/expressions.rs physure-script/src/interpreter/statements.rs
-```
+Use `python scripts/codegen_packages.py KIND --root target/quality` for each of `rust`, `java`, `web` and `python`. The builder records both recipes, the common build identity and the reviewed instrumentation diff. It needs Git history through `394a82d2` and `b8180909`. Keep these private test packages separate from release artifacts.
 
-The policy pins this patch independently. Only the native extension and wheel packaging metadata may differ. A separate Python control deliberately invokes the interpreter. It must complete for the distribution and trip the guard for the instrumented build. The measured programs run separately, with no input PHS file or compiler on their runtime path. All five targets support callable consumers. Only Python currently has a paired control. Rust, Java, JS and TS report behavior independently and keep independence blocked until they have a matching control. Independence here covers execution of the delivered program. It makes no claim about the legacy compiler.
+The driver runs the distribution first. For each build a separate process deliberately enters PHS. The public control must finish successfully. The guarded control must produce the statement-entry diagnostic and the expected exit code. The measurement process then runs the same generated artifact and inputs under that configuration. Any interpreter entry during measurement, missed control or changed observation fails independence.
+
+| Binding | Guard and evidence |
+| --- | --- |
+| Python | The second wheel changes the native extension. The control calls the native evaluator and must exit 1. |
+| Java | Only the JNI library changes inside the JAR. The guard exits 86 before a panic can unwind through JNI. |
+| JavaScript and TypeScript | Both use the packed Node WASM module. The instrumented module is always armed because WASM has no process environment. The control must exit 1 and log the interpreter trap. |
+| Rust | The published core crate has no interpreter dependency. Both test consumers use the same packaged crate and the same separately archived interpreter sources. The second build enables `physure-script/codegen-guard` on the test dependency. The collector checks the build commands for both binaries and requires distinct control hashes and a guarded exit of 86. |
+
+Java and WASM may enter the interpreter during registry initialization. The control covers that path too. The driver checks both expression and statement entry in the feature-gated interpreter. Generation has its own contract test. Legacy translation can execute PHS and remains outside the independence claim.
 
 ### Reading runtime.json
 

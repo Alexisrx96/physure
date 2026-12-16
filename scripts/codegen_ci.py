@@ -225,6 +225,20 @@ def runtime_tools(target, expected, report):
     return {"node": node["stdout"].strip()}
 
 
+def rust_build(record, name, guarded):
+    flags = (
+        ["--locked", "--offline"] if name == "control" else ["--offline", "--locked"]
+    )
+    expected = ["cargo", "build", *flags, "--bin", name]
+    if guarded:
+        expected.extend(["--features", q.FEATURE])
+    return (
+        record["stage"] == "compile"
+        and record["exit"] == 0
+        and record["command"] == expected
+    )
+
+
 def check_observation(case, profile, target, detail, emitted, expected, guarded):
     require(
         detail["status"] == "passed"
@@ -240,6 +254,11 @@ def check_observation(case, profile, target, detail, emitted, expected, guarded)
     if target in ("python", "js", "ts"):
         require(detail["artifact_sha256"] == emitted, "wrong executed file")
     invocation = detail["history"][-1]
+    if target == "rust":
+        require(
+            rust_build(detail["history"][-2], case.stem, guarded),
+            "wrong Rust measurement build",
+        )
     require(
         invocation["stage"] == "runtime"
         and invocation["guard"] is guarded
@@ -292,23 +311,25 @@ def runtime_evidence(report, packages, target, profile, captured, expected, file
         )
         for run, flag in ((public, False), (guarded, True)):
             control = run["history"][-1]
+            if target == "rust":
+                require(
+                    rust_build(run["history"][-2], "control", flag),
+                    "wrong Rust control build",
+                )
             require(
                 run["control"] is True
                 and control["stage"] == "control"
                 and control["guard"] is flag,
                 "missing interpreter control",
             )
-            if flag:
-                require(
-                    control["exit"] != 0 and q.TRAP in control["stderr"],
-                    "guard missed deliberate delegation",
-                )
-            else:
-                require(
-                    control["exit"] == 0
-                    and control["stdout"].strip() == "delegation completed",
-                    "invalid delegation control",
-                )
+            require(
+                q.valid_control(target, control, flag), "invalid interpreter control"
+            )
+        if target == "rust":
+            require(
+                public["control_sha256"] != guarded["control_sha256"],
+                "identical Rust controls",
+            )
     counts = {}
     for case in q.cases():
         key = case.id
@@ -433,6 +454,10 @@ def review(root, job, profile, context, expected):
         result["cases"] = runtime_evidence(
             report, packages, target, profile, captured, expected, files
         )
+        if report["instrumented"]:
+            result["instrumented_sha256"] = packages["instrumented"]["sha256"]
+            if target == "rust":
+                result["harness_sha256"] = packages["instrumented"]["harness"]["sha256"]
         if profile != "legacy-script" and not report["instrumented"]:
             result.update(
                 status="blocked",

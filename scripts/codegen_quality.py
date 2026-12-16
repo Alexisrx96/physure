@@ -581,25 +581,127 @@ def wheel_files(path):
         }
 
 
+FEATURE = "physure-script/codegen-guard"
+
+
+def guard_recipe(target, recipe):
+    if target == "python":
+        if recipe[-2:] != ["--features", "pyo3/extension-module"]:
+            raise ValueError("unexpected wheel features")
+        return recipe[:-1] + [recipe[-1] + "," + FEATURE]
+    if target == "rust":
+        return recipe + ["cargo build --locked --offline --features " + FEATURE]
+    count = 1 if target == "java" else 2
+    return [cmd + " --features " + FEATURE for cmd in recipe[:count]] + recipe[count:]
+
+
+def valid_control(target, record, guarded):
+    if (
+        record["stage"] != "control"
+        or record["guard"] is not guarded
+        or record["stderr_truncated"]
+        or record["stdout_truncated"]
+    ):
+        return False
+    if guarded:
+        code = 86 if target in ("java", "rust") else 1
+        return (
+            record["exit"] == code
+            and TRAP + " statements" in record["stderr"]
+            and not record["stdout"].strip()
+        )
+    return (
+        record["exit"] == 0
+        and record["stdout"].strip() == "delegation completed"
+        and not record["stderr"].strip()
+    )
+
+
 def verify_guard(manifest, public, guard, distribution, instrumented):
-    if guard["build"] != public["build"] or guard["sha256"] == public["sha256"]:
+    if guard["build"] != public["build"] or (
+        public["build"]["target"] != "rust" and guard["sha256"] == public["sha256"]
+    ):
         raise ValueError("unmatched instrumented build identity")
     diff = guard["instrumentation"]
     patch = (manifest.parent / diff["file"]).read_bytes()
     policy = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
-    if (
-        digest(patch) != diff["sha256"]
-        or diff["sha256"] != policy["python_guard_sha256"]
-    ):
+    if digest(patch) != diff["sha256"] or diff["sha256"] != policy["guard_sha256"]:
         raise ValueError("unreviewed instrumentation digest")
     recipe = public["recipe"]
-    if (
-        public["build"]["target"] != "python"
-        or recipe[-2:] != ["--features", "pyo3/extension-module"]
-        or guard["recipe"]
-        != recipe[:-1] + ["pyo3/extension-module,physure-script/codegen-guard"]
-    ):
+    target = public["build"]["target"]
+    if guard["recipe"] != guard_recipe(target, recipe):
         raise ValueError("unreviewed instrumentation recipe")
+    if target == "rust":
+        # A .crate contains source. Only the consumer's compiled interpreter changes.
+        if guard["harness"] != public["harness"] or distribution != instrumented:
+            raise ValueError("different Rust source or harness")
+        harness = manifest.parent / "interpreter.tar"
+        if public["harness"] != dict(
+            file=harness.name, sha256=digest(harness.read_bytes())
+        ):
+            raise ValueError("unverified Rust interpreter sources")
+        with tarfile.open(harness) as archive:
+            expected = {"Cargo.toml", "Cargo.lock", "physure-script/Cargo.toml"}
+            expected.update(
+                p.relative_to(ROOT).as_posix()
+                for p in (ROOT / "physure-script/src").rglob("*")
+                if p.is_file()
+            )
+            for member in archive:
+                if member.isdir():
+                    continue
+                name = member.name.removeprefix("guard/")
+                if (
+                    not member.isfile()
+                    or name not in expected
+                    or archive.extractfile(member).read().replace(b"\r\n", b"\n")
+                    != (ROOT / name).read_bytes().replace(b"\r\n", b"\n")
+                ):
+                    raise ValueError("Rust interpreter source mismatch: " + name)
+                expected.remove(name)
+            if expected:
+                raise ValueError("incomplete Rust interpreter")
+        return
+    if target == "java":
+        original, paired = wheel_files(distribution), wheel_files(instrumented)
+        changed = [name for name in original if original[name] != paired.get(name)]
+        if (
+            original.keys() != paired.keys()
+            or len(changed) != 1
+            or not re.fullmatch(
+                r"natives/(linux/amd64/libphysure_java\.so|windows/amd64/physure_java\.dll)",
+                changed[0],
+            )
+        ):
+            raise ValueError("expected only the JNI library to change")
+        return
+    if target in ("js", "ts"):
+
+        def web_files(path):
+            with tarfile.open(path) as archive:
+                return {
+                    m.name: digest(archive.extractfile(m).read())
+                    for m in archive
+                    if m.isfile()
+                }
+
+        original, paired = web_files(distribution), web_files(instrumented)
+        changed = {name for name in original if original[name] != paired.get(name)}
+        wasm = {
+            f"package/pkg-{mode}/physure_wasm_bg.wasm" for mode in ("node", "bundler")
+        }
+        if (
+            original.keys() != paired.keys()
+            or not wasm <= changed
+            or any(
+                not re.fullmatch(
+                    r"package/pkg-(node|bundler)/physure_wasm(_bg)?\.(js|wasm)", name
+                )
+                for name in changed
+            )
+        ):
+            raise ValueError("unexpected WASM package changes")
+        return
     original, paired = wheel_files(distribution), wheel_files(instrumented)
     changed = [name for name in original if original[name] != paired.get(name)]
     if (
@@ -652,7 +754,14 @@ def runtime_packages(manifest, identity):
     if (guard := data.get("instrumented")) is not None:
         try:
             verify_guard(manifest, public, guard, distribution, checked(guard))
-        except (KeyError, OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        except (
+            KeyError,
+            OSError,
+            TypeError,
+            ValueError,
+            tarfile.TarError,
+            zipfile.BadZipFile,
+        ) as exc:
             # Keep distribution evidence, but never execute an unverifiable companion.
             return {"distribution": public, "guard_error": str(exc)}
     return data
@@ -681,7 +790,7 @@ def launch(history, stage, args, work, *, inputs=None, guarded=False, allow_exit
     ):
         env.pop(key, None)
     if guarded:
-        env[GUARD] = "1"
+        env[GUARD] = "1" if str(args[0]) == sys.executable else "runtime"
     if stage in ("runtime", "control"):
         env["PATH"] = os.pathsep.join(
             folder
@@ -823,13 +932,85 @@ def rust_lock(history, work):
     return digest(lock)
 
 
-def rust_program(history, work, source, case, profile):
+def rust_harness(work, archive):
+    dest = work / "guard"
+    unpack(archive, dest, "guard")
+    # Only the packaged core is available. Point the test interpreter at it.
+    workspace = (dest / "Cargo.toml").read_text(encoding="utf8")
+    metadata = workspace[
+        workspace.index("\n[workspace.package]") : workspace.index("[profile.release]")
+    ]
+    script = dest / "physure-script/Cargo.toml"
+    script.write_text(
+        script.read_text(encoding="utf8").replace("../physure-core", "../../package"),
+        encoding="utf8",
+    )
+    manifest = work / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf8").replace(
+            "[dependencies]",
+            '[dependencies]\nphysure-script = { path = "guard/physure-script" }',
+        )
+        + "\n"
+        + metadata,
+        encoding="utf8",
+    )
+    shutil.copyfile(dest / "Cargo.lock", work / "Cargo.lock")
+
+
+def control_command(target, work, history, java_command, guarded):
+    if target == "java":
+        launch(
+            history,
+            "compile",
+            ["javac", "--release", "8", "-cp", "physure.jar", "Control.java"],
+            work,
+        )
+        return [
+            *java_command,
+            "-Djava.library.path=",
+            "-cp",
+            os.pathsep.join(["physure.jar", "."]),
+            "Control",
+        ]
+    if target in ("js", "ts"):
+        return ["node", "control." + EXTENSIONS[target]]
+    if target == "python":
+        return [sys.executable, "-I", "-S", "-B", "control.py"]
+    shutil.copyfile(work / "control.rs", work / "src/bin/control.rs")
+    rust_lock(history, work)
+    launch(
+        history,
+        "compile",
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--offline",
+            "--bin",
+            "control",
+            *(["--features", FEATURE] if guarded else []),
+        ],
+        work,
+    )
+    return [work / "target/debug" / ("control.exe" if os.name == "nt" else "control")]
+
+
+def rust_program(history, work, source, case, profile, guarded):
     path = rust_input(work, case, source, profile)
     lock = rust_lock(history, work)
     launch(
         history,
         "compile",
-        ["cargo", "build", "--offline", "--locked", "--bin", source.stem],
+        [
+            "cargo",
+            "build",
+            "--offline",
+            "--locked",
+            "--bin",
+            source.stem,
+            *(["--features", FEATURE] if guarded else []),
+        ],
         work,
     )
     if (
@@ -1174,7 +1355,7 @@ def run_case(case, source, target, profile, work, expected, guard, java_command=
                 case.id,
             ]
         else:
-            cmd, artifact = rust_program(history, work, path, case, profile)
+            cmd, artifact = rust_program(history, work, path, case, profile, guard)
         before = digest(artifact.read_bytes())
         details["artifact_sha256"] = before
         if digest(path.read_bytes()) != original:
@@ -1276,7 +1457,9 @@ def run_case(case, source, target, profile, work, expected, guard, java_command=
         return dict(details, reason=f"invalid consumer evidence: {exc}")
 
 
-def run_package(bundle, manifest, row, records, expected, guarded, java_runtime):
+def run_package(
+    bundle, manifest, row, records, expected, guarded, java_runtime, paired=True
+):
     target = row["build"]["target"]
     package = (manifest.parent / row["file"]).resolve(strict=True)
     if digest(package.read_bytes()) != row["sha256"]:
@@ -1306,23 +1489,16 @@ def run_package(bundle, manifest, row, records, expected, guarded, java_runtime)
             if target == "rust":
                 report["cargo"] = version("cargo", "--version")
                 report["rustc"] = version("rustc", "--version")
-            if target == "python":
+                if paired:
+                    rust_harness(work, manifest.parent / "interpreter.tar")
+            if paired or target == "python":
+                cmd = control_command(target, work, history, java_command, guarded)
+                if target == "rust":
+                    report["control_sha256"] = digest(cmd[0].read_bytes())
                 control = launch(
-                    history,
-                    "control",
-                    [sys.executable, "-I", "-S", "-B", "control.py"],
-                    work,
-                    guarded=guarded,
-                    allow_exit=True,
+                    history, "control", cmd, work, guarded=guarded, allow_exit=True
                 )
-                report["control"] = (
-                    (control["exit"] != 0 and TRAP in control["stderr"])
-                    if guarded
-                    else (
-                        control["exit"] == 0
-                        and control["stdout"].strip() == "delegation completed"
-                    )
-                )
+                report["control"] = valid_control(target, control, guarded)
         except (
             StageFailure,
             KeyError,
@@ -1397,6 +1573,7 @@ def check_runtime(bundle: Path, artifacts: Path, java_runtime: str = "java") -> 
         expected,
         False,
         java_runtime,
+        paired="instrumented" in packages,
     )
     guarded = None
     control = None
@@ -1411,6 +1588,10 @@ def check_runtime(bundle: Path, artifacts: Path, java_runtime: str = "java") -> 
             java_runtime,
         )
         control = public.get("control") and guarded.get("control")
+        if identity["target"] == "rust" and public.get("control_sha256") == guarded.get(
+            "control_sha256"
+        ):
+            control = False
     results = {}
     for key, observed in public["cases"].items():
         if observed["status"] == "expected-rejection":

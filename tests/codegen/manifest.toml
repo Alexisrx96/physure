@@ -1,5 +1,5 @@
-# Reviewed interpreter instrumentation in aefe5c22, independent of artifact metadata.
-python_guard_sha256 = "8eadaf423579e1f5d7ceeca7272c1276daee3a25c9a5a21b4d697b6e208eb289"
+# Reviewed interpreter instrumentation in b8180909, independent of artifact metadata.
+guard_sha256 = "17e96f86ae3e464a2cbbe56a7722ed7bf50725956e2ed66f8164727ffd25948d"
 targets = ["rust", "python", "java", "js", "ts"]
 profiles = ["legacy-script", "static-script", "callable"]
 
