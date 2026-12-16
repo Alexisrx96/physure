@@ -271,6 +271,10 @@ fn answer(env: &mut JNIEnv, result: PhysureResult<Quantity>) -> jobject {
                 std::ptr::null_mut()
             }
         },
+        Err(e @ PhysureError::UnitMismatch { .. }) => {
+            let _ = env.throw_new("com/physure/UnitMismatchException", e.to_string());
+            std::ptr::null_mut()
+        }
         Err(e) => {
             throw_physure_exception(env, &format!("{}", e));
             std::ptr::null_mut()

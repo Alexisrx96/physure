@@ -228,7 +228,7 @@ class JavaSourceTests(unittest.TestCase):
                 "import sys\nfrom pathlib import Path\n"
                 "out = Path(sys.argv[-1])\n"
                 "if out.stem != 'Velocity': sys.exit(1)\n"
-                "out.write_bytes(b'public class Velocity {}\\n')\n",
+                f"out.write_bytes({(quality.POLICY / 'golden/java/script/Velocity.java').read_bytes()!r})\n",
                 encoding="utf-8",
             )
             for case in quality.cases():

@@ -18,6 +18,20 @@ On Windows use `target/debug/phs.exe`. For printed programs use `--profile stati
 | java | JAR containing the platform JNI library | physure-java/pom.xml | JDK with javac --release 8 |
 | js, ts | Packed npm .tgz with node, types and WASM files | physure-wasm/package.json | Node with native .mts support for TypeScript |
 
+### Source checks for Rust and Java
+
+Use the same profile and package manifest for both stages. For example, from the Physure root run
+
+```sh
+python scripts/codegen_quality.py capture --phs target/debug/phs --target rust --profile callable --out target/quality/rust-callable
+python scripts/codegen_quality.py check --stage source --bundle target/quality/rust-callable --artifacts target/packages/rust.json
+python scripts/codegen_quality.py check --stage runtime --bundle target/quality/rust-callable --artifacts target/packages/rust.json
+```
+
+For Java, substitute `java` for `rust` and add `--java-jar <packaged.jar> --java-tools <directory>` to the source check. Run the compiler and source checks on JDK 21. Select another JVM with `--java-runtime <path-to-java>` on the runtime check. Keep each matrix run in a separate bundle copy to retain its report. The client compiles against the Java 8 API and invokes the original public method.
+
+The Rust client compiles generated modules by path using the unpacked .crate and an offline lock. The source check runs Cargo fmt, Clippy and a locked build. Separate failing controls require the unused_mut and unwrap_used diagnostics. Both targets compare submitted files with the reviewed script or callable snapshots. For the original velocity case the public Rust display_parts API and Java getters return unrounded magnitudes in metres. The expected values for those APIs are explicit in expected.toml.
+
 ### Build manifest
 
 Supply one JSON file per target, created by the trusted build. Paths may be absolute or relative to that file. Replace the placeholders with the actual build metadata and lowercase SHA-256 digests. The tool verifies bytes, configuration, revision and lock identity. Provenance of the declared recipe and toolchain depends on the build that supplies this file.
@@ -47,11 +61,11 @@ For independence evidence, add an `instrumented` sibling with the same build obj
 git diff --abbrev=8 --output=target/packages/guard.diff 394a82d2 aefe5c22 -- physure-script/Cargo.toml physure-script/src/interpreter/expressions.rs physure-script/src/interpreter/statements.rs
 ```
 
-The policy pins this patch independently. Only the native extension and wheel packaging metadata may differ. A separate Python control deliberately invokes the interpreter. It must complete for the distribution and trip the guard for the instrumented build. The measured programs run separately, with no input PHS file or compiler on their runtime path. Only Python currently has a paired control and callable consumer. Independence here covers execution of the delivered program. It makes no claim about the legacy compiler.
+The policy pins this patch independently. Only the native extension and wheel packaging metadata may differ. A separate Python control deliberately invokes the interpreter. It must complete for the distribution and trip the guard for the instrumented build. The measured programs run separately, with no input PHS file or compiler on their runtime path. Python, Rust and Java support callable consumers. Only Python currently has a paired control. Rust and Java report behavior independently and keep independence blocked until they have a matching control. Independence here covers execution of the delivered program. It makes no claim about the legacy compiler.
 
 ### Reading runtime.json
 
 * `distribution` and `instrumented` retain the build metadata, stage history, diagnostics and observations. A verified companion runs after the distribution. Missing or unverifiable companions block independence. A guard hit during measurement, a missed control or different behavior fails the check.
-* Script cases compare exact display lines and operation outcomes. Rounded transcripts cannot establish raw numeric accuracy. Java, JavaScript and TypeScript generic binding errors leave the error category blocked. Rust panics fail the invocation.
+* Script cases compare exact display lines and operation outcomes. Rounded transcripts cannot establish raw numeric accuracy. Generic binding errors leave the category blocked. Rust scripts exit with 65 for a unit mismatch and 66 for a failed assertion. Panics fail the invocation. Rust callables return the actual error enum. The Java client inspects the original cause of InvocationTargetException and checks UnitMismatchException directly.
 * Callable cases load the generated function once and use the variants in [manifest.toml](../manifest.toml). Each triple creates a fresh measurement. An integer reuses an earlier argument from the same call. The driver alone reads [expected.toml](../expected.toml). It compares unrounded values and standard uncertainties separately with `abs(actual - expected) <= max(1e-12, 1e-12 * abs(expected))`. Expected zero uncertainty must be exact. The Python energy case accepts the expanded SI spelling of joules and retains the original unit.
 * A syntax rejection counts only at parse time. A failed compilation can never satisfy a runtime error expectation. Check the command exit code and the matching report for the current run. Exit 1 indicates failed or incomplete evidence.

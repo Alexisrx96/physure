@@ -133,7 +133,7 @@ def capture(phs, case: Case, target: str, profile: str, root: Path) -> dict:
         if help_run.returncode or b"--static" not in help_run.stdout:
             return finish("unsupported", "static translation is not available")
         options.append("--static")
-        if profile == "callable" and target not in ("python", "rust"):
+        if profile == "callable" and target not in ("python", "rust", "java"):
             return finish("unsupported", f"unsupported callable target {target}")
         if profile == "callable" and case.stage != "parse":
             # The assertion fixture checks its argument and has no result assignment.
@@ -919,7 +919,35 @@ def rust_source(sources, profile, package):
     return report
 
 
-def run_case(case, source, target, profile, work, expected, guard):
+def client_inputs(case, target):
+    if target != "java":
+        return json.dumps(case.variants).encode()
+    # Each line is a fresh invocation. A single index aliases an earlier argument.
+    lines = []
+    for variant in case.variants:
+        args = []
+        for item in variant:
+            if isinstance(item, int):
+                args.append(str(item))
+            else:
+                magnitude, unit, uncertainty = item
+                if any(c in unit for c in "\t\n\r"):
+                    raise ValueError("invalid Java input unit")
+                args.append(f"{magnitude} {uncertainty} {unit}")
+        lines.append("\t".join(args))
+    return ("\n".join(lines) + "\n").encode()
+
+
+def java_observation(line):
+    if line in ("unit_mismatch", "assertion_failed"):
+        return {"error": line}
+    if line.startswith("gap:"):
+        return {"gap": line[4:]}
+    value, uncertainty, unit = line.split("\t")
+    return {"value": value, "uncertainty": uncertainty, "unit": unit}
+
+
+def run_case(case, source, target, profile, work, expected, guard, java_command=None):
     history = []
     details = {"history": history, "stage": "runtime", "status": "failed"}
     path = work / source.name
@@ -927,7 +955,7 @@ def run_case(case, source, target, profile, work, expected, guard):
     original = digest(source.read_bytes())
     details["emitted_sha256"] = original
     try:
-        if profile == "callable" and target not in ("python", "rust"):
+        if profile == "callable" and target not in ("python", "rust", "java"):
             return dict(details, status="blocked", stage="unsupported")
         artifact = path
         if target == "python":
@@ -952,14 +980,17 @@ def run_case(case, source, target, profile, work, expected, guard):
                 work,
             )
             cmd = [
-                "java",
+                *java_command,
                 "-Djava.library.path=",
+                "-Dfile.encoding=UTF-8",
                 "-Dstdout.encoding=UTF-8",
                 "-cp",
                 cp,
                 "Consumer",
                 case.stem,
             ]
+            if profile == "callable":
+                cmd.extend([case.id, str(len(case.parameters))])
             artifact = work / (case.stem + ".class")
         elif target in ("js", "ts"):
             launch(history, "compile", ["node", "--check", source.name], work)
@@ -977,9 +1008,7 @@ def run_case(case, source, target, profile, work, expected, guard):
             work,
             guarded=guard,
             allow_exit=True,
-            inputs=json.dumps(case.variants).encode()
-            if profile == "callable"
-            else None,
+            inputs=client_inputs(case, target) if profile == "callable" else None,
         )
         if (
             before != digest(artifact.read_bytes())
@@ -999,7 +1028,13 @@ def run_case(case, source, target, profile, work, expected, guard):
             or result["stderr_truncated"]
         ):
             raise StageFailure("runtime", "unexpected exit or truncated output")
-        if target == "rust" and profile == "callable":
+        if target == "java" and profile == "callable":
+            if result["stderr"]:
+                raise StageFailure("runtime", "unexpected Java client diagnostic")
+            observations = [
+                java_observation(line) for line in result["stdout"].splitlines()
+            ]
+        elif target == "rust" and profile == "callable":
             observations = json.loads(result["stdout"])["observations"]
             if result["stderr"]:
                 raise StageFailure("runtime", "unexpected Rust client diagnostic")
@@ -1023,7 +1058,9 @@ def run_case(case, source, target, profile, work, expected, guard):
                 observations = [{"error": rust_error}]
             elif diagnostic.startswith("gap:"):
                 observations = [{"gap": diagnostic[4:]}]
-            elif diagnostic == "assertion_failed":
+            elif diagnostic == "assertion_failed" or (
+                target == "java" and diagnostic == "unit_mismatch"
+            ):
                 observations = [{"error": diagnostic}]
             elif diagnostic:
                 raise StageFailure("runtime", "unexpected diagnostics")
@@ -1061,7 +1098,7 @@ def run_case(case, source, target, profile, work, expected, guard):
         return dict(details, reason=f"invalid consumer evidence: {exc}")
 
 
-def run_package(bundle, manifest, row, records, expected, guarded):
+def run_package(bundle, manifest, row, records, expected, guarded, java_runtime):
     target = row["build"]["target"]
     package = (manifest.parent / row["file"]).resolve(strict=True)
     if digest(package.read_bytes()) != row["sha256"]:
@@ -1078,6 +1115,16 @@ def run_package(bundle, manifest, row, records, expected, guarded):
         work = Path(tmp)
         try:
             prepare(target, package, work, history)
+            java_command = [java_runtime]
+            if target == "java":
+                runtime = launch(history, "install", [java_runtime, "-version"], work)
+                banner = runtime["stderr"] or runtime["stdout"]
+                report["java_runtime"] = banner.splitlines()[0]
+                match = re.search(r'version "(?:1\.)?(\d+)', banner)
+                if not match:
+                    raise ValueError("cannot identify Java version")
+                if int(match[1]) >= 24:
+                    java_command.append("--enable-native-access=ALL-UNNAMED")
             if target == "python":
                 control = launch(
                     history,
@@ -1133,13 +1180,14 @@ def run_package(bundle, manifest, row, records, expected, guarded):
                     work,
                     expected[case.id],
                     guarded,
+                    java_command,
                 )
     if digest(package.read_bytes()) != row["sha256"]:
         raise ValueError("changed package")
     return report
 
 
-def check_runtime(bundle: Path, artifacts: Path) -> dict:
+def check_runtime(bundle: Path, artifacts: Path, java_runtime: str = "java") -> dict:
     destination = bundle / "runtime.json"
     if destination.is_symlink():
         raise ValueError("runtime report cannot be a symlink")
@@ -1161,13 +1209,25 @@ def check_runtime(bundle: Path, artifacts: Path) -> dict:
         ):
             raise ValueError(f"incomplete expectations for {case.id}")
     public = run_package(
-        bundle, artifacts, packages["distribution"], records, expected, False
+        bundle,
+        artifacts,
+        packages["distribution"],
+        records,
+        expected,
+        False,
+        java_runtime,
     )
     guarded = None
     control = None
     if "instrumented" in packages:
         guarded = run_package(
-            bundle, artifacts, packages["instrumented"], records, expected, True
+            bundle,
+            artifacts,
+            packages["instrumented"],
+            records,
+            expected,
+            True,
+            java_runtime,
         )
         control = public.get("control") and guarded.get("control")
     results = {}
@@ -1351,7 +1411,21 @@ def check(
     if record["target"] == "java" and sources:
         if java_jar is None or java_tools_dir is None:
             raise ValueError("Java source checks require --java-jar and --java-tools")
+        if artifacts is not None:
+            package = runtime_packages(artifacts, record)["distribution"]
+            if digest(java_jar.read_bytes()) != package["sha256"]:
+                raise ValueError("Java source JAR differs from the distribution")
         report = java_source(sources, java_jar, java_tools_dir)
+        snapshots = snapshot_diff("java", record["profile"], sources)
+        report["checks"]["snapshots"] = {
+            "exit": int(not snapshots["passed"]),
+            "diagnostic": snapshots["diagnostic"],
+        }
+        if not snapshots["passed"]:
+            report["status"] = "failed"
+        report["profile"] = record["profile"]
+        report["policy_sha256"] = record["policy_sha256"]
+        report["compiler_sha256"] = record["package_hashes"]["phs"]
         report["revision"] = record["revision"]
         report["source_status"] = report["status"]
         report["generation_failures"] = failures.copy()
@@ -1366,7 +1440,7 @@ def check(
                 failures.append(f"{name}: {result['diagnostic']}")
     if failures:
         raise ValueError("; ".join(failures))
-    if record["target"] not in ("python", "rust"):
+    if record["target"] not in ("python", "rust", "java"):
         print(f"{stage} preflight: {len(records)} records verified (integrity only)")
 
 
@@ -1420,6 +1494,11 @@ def main():
         "--artifacts", type=Path, help="reviewed runtime package manifest"
     )
     validate.add_argument("--ruff", default="ruff", help="path to Ruff 0.15.21")
+    validate.add_argument(
+        "--java-runtime",
+        default="java",
+        help="Java executable for packaged runtime checks",
+    )
     validate.add_argument("--java-jar", type=Path, help="packaged Physure JAR")
     validate.add_argument(
         "--java-tools", type=Path, help="directory containing pinned tool JARs"
@@ -1429,7 +1508,9 @@ def main():
         if args.stage == "runtime":
             if args.artifacts is None:
                 parser.error("runtime checks require --artifacts")
-            report = check_runtime(args.bundle, args.artifacts.resolve())
+            report = check_runtime(
+                args.bundle, args.artifacts.resolve(), args.java_runtime
+            )
             for key, result in report["results"].items():
                 print(key, result)
             return int(report["status"] != "passed")

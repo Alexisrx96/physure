@@ -608,6 +608,27 @@ fn static_cli_accepts_options_before_the_path_and_keeps_failures_at_runtime() {
 }
 
 #[test]
+fn static_cli_exports_rust_and_java_quantity_functions() {
+    let dir = TempDir::new("static_quantity_exports");
+    dir.write("input.phs", include_str!("../../tests/codegen/inputs/distance.phs"));
+    for (target, file, signature) in [
+        ("rust", "Distance.rs", "pub fn distance(speed: &Quantity, time: &Quantity)"),
+        ("java", "Distance.java", "public static Quantity distance(Quantity speed, Quantity time)"),
+    ] {
+        let output = run_in(
+            dir.path(),
+            &[
+                "transpile", "input.phs", "--static", "-t", target, "--function", "distance",
+                "--inputs", "speed,time", "--result", "result", "-o", file,
+            ],
+        );
+        assert!(output.status.success(), "{}", stderr(&output));
+        let code = std::fs::read_to_string(dir.path().join(file)).unwrap();
+        assert!(code.contains(signature) && !code.contains("println"), "{code}");
+    }
+}
+
+#[test]
 fn static_cli_refuses_invalid_profiles_without_writing() {
     let dir = TempDir::new("static_invalid");
     dir.write("input.phs", "x = 2 m\nresult = x + 1 m\n");
@@ -616,7 +637,7 @@ fn static_cli_refuses_invalid_profiles_without_writing() {
         ("--static --function example", "together"),
         ("--function example --inputs x --result result", "--static"),
         (
-            "--static -t rust --function example --inputs x --result result",
+            "--static -t js --function example --inputs x --result result",
             "unsupported",
         ),
         (

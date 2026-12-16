@@ -70,7 +70,7 @@ pub fn transpile_static(
     if let Target::JavaWithClass(name) = &target {
         java::validate_class_name(name)?;
     }
-    if export.is_some() && !matches!(target, Target::Python | Target::Rust) {
+    if export.is_some() && !matches!(target, Target::Python | Target::Rust | Target::Java | Target::JavaWithClass(_)) {
         return Err(CodegenError::Generic(format!(
             "unsupported callable target {target:?}"
         )));
@@ -84,6 +84,8 @@ pub fn transpile_static(
         let (code, comment) = match target {
             Target::Python => (python::PythonTranspiler.callable(&program, spec)?, "#"),
             Target::Rust => (rust::callable(&program, spec)?, "//"),
+            Target::Java => (java::JavaTranspiler::default().callable(&program, spec)?, "//"),
+            Target::JavaWithClass(name) => (java::JavaTranspiler::new(&name).callable(&program, spec)?, "//"),
             _ => unreachable!(),
         };
         return Ok(format!("{}{code}", fixed_constants_header(&fixed, comment)));

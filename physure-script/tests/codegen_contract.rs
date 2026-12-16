@@ -514,3 +514,37 @@ fn rust_fallible_arithmetic() {
     }
     assert!(exported("x = 1 m\nresult = x", Target::Rust, &["x"], "match").is_err());
 }
+
+
+#[test]
+fn java_callable_propagates_error() {
+    let target = Target::JavaWithClass("Distance".into());
+    let code = exported(
+        include_str!("../../tests/codegen/inputs/distance.phs"),
+        target.clone(),
+        &["speed", "time"],
+        "distance",
+    )
+    .unwrap();
+    assert!(code.contains("public class Distance"), "{code}");
+    assert!(
+        code.contains("public static Quantity distance(Quantity speed, Quantity time)"),
+        "{code}"
+    );
+    assert!(code.contains("return speed.multiply(time).to(\"m\");"), "{code}");
+    let mismatch = exported(
+        include_str!("../../tests/codegen/inputs/mismatch.phs"),
+        Target::Java,
+        &["left", "right"],
+        "combine",
+    )
+    .unwrap();
+    assert!(mismatch.contains("return left.add(right);"), "{mismatch}");
+    for src in [code, mismatch] {
+        assert!(
+            !src.contains("catch") && !src.contains("System.out") && !src.contains("main("),
+            "{src}"
+        );
+    }
+    assert!(exported("x = 1 m\nresult = x", target, &["x"], "class").is_err());
+}
