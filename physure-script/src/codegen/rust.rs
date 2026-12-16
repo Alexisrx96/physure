@@ -203,14 +203,11 @@ impl Fallible {
     }
 
     fn assign(&mut self, a: &AssignmentNode, mutable: bool) -> Result<String, CodegenError> {
-        let mut value = self.expr(&a.value)?;
+        let value = self.owned(&a.value)?;
         if super::is_definitely_bool(&a.value, &self.bools) {
             self.bools.insert(a.name.clone());
         } else {
             self.bools.remove(&a.name);
-            if matches!(a.value, Expr::Identifier(_)) {
-                value.push_str(".clone()");
-            }
         }
         let prefix = if !self.declared.insert(a.name.clone()) {
             ""
@@ -248,6 +245,17 @@ impl Fallible {
         self.uses_error = true;
         let cond = self.expr(condition)?;
         Ok(Some(format!("    if !{cond} {{\n        return Err(PhysureError::AssertionFailed {{\n            kind: \"assert\",\n            message: {message},\n        }});\n    }}\n")))
+    }
+
+    // Passing a named argument by value must leave the source binding usable.
+    // Arithmetic methods borrow their arguments through reference() instead.
+    fn owned(&mut self, e: &Expr) -> Result<String, CodegenError> {
+        if let Expr::Identifier(name) = e {
+            if !self.bools.contains(name) {
+                return Ok(format!("{name}.clone()"));
+            }
+        }
+        self.expr(e)
     }
 
     fn reference(&mut self, e: &Expr) -> Result<String, CodegenError> {
@@ -314,14 +322,14 @@ impl Fallible {
                 if let ("let", [Expr::Identifier(id), value, body]) = (name.as_str(), args.as_slice()) {
                     return Ok(format!(
                         "{{ let {id} = {}; {} }}",
-                        self.expr(value)?,
+                        self.owned(value)?,
                         self.expr(body)?
                     ));
                 }
                 super::refuse_unsupported_call("Rust", name, args, kwargs)?;
                 let values = args
                     .iter()
-                    .map(|arg| self.expr(arg))
+                    .map(|arg| self.owned(arg))
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(format!("{name}({})", values.join(", ")))
             }
