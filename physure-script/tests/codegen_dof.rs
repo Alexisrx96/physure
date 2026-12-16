@@ -24,9 +24,9 @@ fn python_writes_the_degrees_of_freedom_as_a_keyword() {
 #[test]
 fn rust_declares_them_on_the_quantity_it_builds() {
     let code = emit(NINE, Target::Rust).unwrap();
-    assert!(code.contains("Quantity::with_uncertainty(10.003, 0.002, \"V\").unwrap().with_dof(9.0).unwrap()"), "{code}");
+    assert!(code.contains("Quantity::with_uncertainty(10.003, 0.002, \"V\")?.with_dof(9.0)?"), "{code}");
     let infinite = emit("x = 10.003 +/- 0.002 dof inf V\n", Target::Rust).unwrap();
-    assert!(infinite.contains(".with_dof(f64::INFINITY).unwrap()"), "{infinite}");
+    assert!(infinite.contains(".with_dof(f64::INFINITY)?"), "{infinite}");
     assert!(!emit("x = 10.003 +/- 0.002 V\n", Target::Rust).unwrap().contains("with_dof"));
 }
 
