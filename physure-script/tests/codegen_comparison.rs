@@ -30,7 +30,7 @@ fn rust_calls_the_core_comparison() {
 fn python_calls_the_core_comparison() {
     let code = emit(PROGRAM, Target::Python).unwrap();
     assert!(code.contains("phs_compare(x, \">\", Q_(0.0, \"m\"))"), "{code}");
-    assert!(code.contains("from physure.ext.helpers import dof, coverage_factor, expanded, from_samples, phs_compare"), "{code}");
+    assert!(code.lines().any(|line| line == "from physure.ext.helpers import phs_compare"), "{code}");
 }
 
 #[test]

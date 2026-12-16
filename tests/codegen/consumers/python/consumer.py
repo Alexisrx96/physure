@@ -2,6 +2,7 @@
 
 import contextlib
 import importlib.util
+import inspect
 import io
 import json
 import runpy
@@ -10,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "site"))
 import physure
-from physure import Q_, _core
+from physure import Q_, Quantity, _core
 from physure.domain.exceptions import IncompatibleUnitsError
 
 
@@ -40,8 +41,18 @@ def main():
         return {"lines": stream.getvalue().splitlines(), "observations": [status]}
     spec = importlib.util.spec_from_file_location("submitted", source)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    with contextlib.redirect_stdout(io.StringIO()) as output:
+        spec.loader.exec_module(module)
+    if output.getvalue():
+        raise RuntimeError("generated callable printed during import")
     function = getattr(module, name)
+    signature = inspect.signature(function)
+    if (
+        not inspect.getdoc(function)
+        or signature.return_annotation is not Quantity
+        or any(p.annotation is not Quantity for p in signature.parameters.values())
+    ):
+        raise TypeError("expected a documented public Quantity signature")
     observations = []
     for variant in json.load(sys.stdin):
         args = []

@@ -363,7 +363,7 @@ fn static_callable_preserves_dependencies_and_input_identity() {
         "{code}"
     );
     assert!(
-        code.contains("factor = Q_(2.0") && code.contains("return final_value"),
+        code.contains("factor = Q_(2.0") && code.contains("return (flow_rate - flow_rate2) * factor"),
         "{code}"
     );
     assert!(
@@ -411,4 +411,57 @@ fn static_rejects_unsound_equation_and_constant_rewrites() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn python_imports_only_used_symbols() {
+    let code = emit(
+        "speed = 72 km/h\ntime = 30 s\nresult = speed * time",
+        Target::Python,
+    );
+    let imports: Vec<_> = code.lines().filter(|line| line.contains("import ")).collect();
+    assert_eq!(imports, ["from physure import Q_"], "{code}");
+    assert!(!code.contains("except") && !code.contains("list(args)"), "{code}");
+    assert!(
+        code.contains("result = speed * time\nprint(f\"result: {result}\")"),
+        "{code}"
+    );
+    let literal = emit("message = \"vector(1) phs_compare Q_(9)\"", Target::Python);
+    assert!(!literal.contains("import "), "{literal}");
+    let optional = emit(
+        "use solve as solveFor from calc\nfn calculate(x) = solveFor(x, \"y\")\nconstant = 3 m",
+        Target::Python,
+    );
+    assert!(
+        optional.contains("\n    from physure.builtins import solve\n"),
+        "{optional}"
+    );
+    assert!(!optional.contains("\nfrom physure.builtins"), "{optional}");
+}
+
+#[test]
+fn python_callable_has_no_import_effects() {
+    use physure_script::codegen::{transpile_static, ExportSpec};
+    let spec = ExportSpec {
+        function: "distance".into(),
+        inputs: vec!["speed".into(), "time".into()],
+        result: "result".into(),
+    };
+    let program = parse_phs("speed = 72 km/h\ntime = 30 s\nresult = (speed * time) => m").unwrap();
+    let code = transpile_static(&program, Target::Python, Some(&spec)).unwrap();
+    assert!(
+        code.contains("def distance(speed: Quantity, time: Quantity) -> Quantity:\n    \"\"\""),
+        "{code}"
+    );
+    assert!(code.contains("    return (speed * time).to(\"m\")\n"), "{code}");
+    assert!(
+        !code.contains("print(") && !code.contains("Q_(") && !code.contains("try:"),
+        "{code}"
+    );
+    assert!(
+        code.lines()
+            .filter(|line| !line.is_empty() && !line.starts_with([' ', '#']))
+            .all(|line| line == "from physure import Quantity" || line.starts_with("def distance(")),
+        "{code}"
+    );
 }

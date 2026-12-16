@@ -5,12 +5,14 @@ From the repository root, using a fresh output directory per invocation:
       --target python --profile legacy-script --out target/quality/python
   python scripts/codegen_quality.py check --bundle target/quality/python --stage source
 
+Python source checks require Ruff 0.15.21 on PATH or --ruff PATH.
 Java source checks also require --java-jar and --java-tools (see tests/codegen/java).
 Runtime checks require --artifacts PATH to the reviewed package manifest.
 See tests/codegen/consumers/README.md for the build and evidence contract.
 """
 
 import argparse
+import difflib
 import hashlib
 import json
 import os
@@ -275,6 +277,103 @@ def verify(root: Path, record: dict) -> None:
             or digest(output.read_bytes()) != record["emitted_sha256"]
         ):
             raise ValueError("generated file digest mismatch")
+
+
+def python_source(sources: list[Path], profile: str, ruff: str) -> dict:
+    """Check the actual files. Use scratch space only for bytecode and a lint control."""
+    config = ROOT / "physure-python" / "pyproject.toml"
+    golden = (
+        POLICY
+        / "golden"
+        / "python"
+        / ("callable" if profile == "callable" else "script")
+    )
+    sources = [p.resolve() for p in sources]
+    original = {str(p): digest(p.read_bytes()) for p in sources}
+    report = {
+        "status": "blocked",
+        "files": original,
+        "config_sha256": digest(config.read_bytes()),
+        "python": platform.python_version(),
+        "checks": {},
+    }
+    try:
+        report["ruff"] = version(ruff, "--version")
+        if report["ruff"] != "ruff 0.15.21":
+            raise ValueError(f"expected ruff 0.15.21, got {report['ruff']}")
+        if not (3, 11) <= sys.version_info[:2] <= (3, 14):
+            raise ValueError("Python consumer checks require Python 3.11–3.14")
+        lint = [ruff, "check", "--config", config, "--no-cache"]
+        included = version(*lint, "--show-files", *sources)
+        if {Path(line).resolve() for line in included.splitlines()} != set(sources):
+            raise ValueError("Ruff did not select every submitted Python file")
+        with tempfile.TemporaryDirectory(prefix="physure-python-") as directory:
+            scratch = Path(directory)
+            control = scratch / "Unused.py"
+            control.write_text("import os\n", encoding="utf-8")
+            commands = {
+                "lint": [*lint, "--output-format", "concise", *sources],
+                "format": [
+                    ruff,
+                    "format",
+                    "--check",
+                    "--config",
+                    config,
+                    "--no-cache",
+                    *sources,
+                ],
+                "compile": [
+                    sys.executable,
+                    "-I",
+                    "-X",
+                    f"pycache_prefix={scratch}",
+                    "-m",
+                    "py_compile",
+                    *sources,
+                ],
+                "unused_import": [*lint, "--output-format", "concise", control],
+            }
+            for name, command in commands.items():
+                run = subprocess.run(command, capture_output=True, timeout=90)
+                diagnostic = (
+                    (run.stdout + run.stderr).decode("utf-8", errors="replace").strip()
+                )
+                passed = run.returncode == 0
+                if name == "unused_import":
+                    passed = run.returncode == 1 and "F401" in diagnostic
+                report["checks"][name] = {
+                    "exit": run.returncode,
+                    "passed": passed,
+                    "diagnostic": diagnostic,
+                }
+                if any(digest(p.read_bytes()) != original[str(p)] for p in sources):
+                    raise ValueError(f"{name} changed a generated source file")
+        differences = []
+        for source in sources:
+            snapshot = golden / source.name
+            if not snapshot.is_file():
+                differences.append(f"Missing reviewed snapshot {snapshot}\n")
+                continue
+            differences.extend(
+                difflib.unified_diff(
+                    snapshot.read_text(encoding="utf-8").splitlines(keepends=True),
+                    source.read_text(encoding="utf-8").splitlines(keepends=True),
+                    fromfile=str(snapshot),
+                    tofile=str(source),
+                )
+            )
+        report["checks"]["snapshots"] = {
+            "passed": not differences,
+            "diagnostic": "".join(differences),
+        }
+        report["status"] = (
+            "passed"
+            if all(c["passed"] for c in report["checks"].values())
+            else "failed"
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        report["reason"] = str(exc)
+    return report
 
 
 JAVA_POLICY = POLICY / "java"
@@ -928,6 +1027,10 @@ def check_runtime(bundle: Path, artifacts: Path) -> dict:
         independent, overall = disposition(
             observed, guarded["cases"][key] if guarded else None, control
         )
+        # Execution of a legacy artifact cannot establish independence of
+        # the legacy generator, which can interpret PHS during translation.
+        if identity["profile"] == "legacy-script" and independent == "passed":
+            independent = overall = "blocked"
         results[key] = {
             "behavior": observed["status"],
             "independence": independent,
@@ -960,6 +1063,8 @@ def check_runtime(bundle: Path, artifacts: Path) -> dict:
         results=results,
         manifest_sha256=manifest_hash,
     )
+    if identity["target"] == "python":
+        report["consumer_python"] = platform.python_version()
     if digest(artifacts.read_bytes()) != manifest_hash:
         raise ValueError("changed package manifest")
     destination.write_text(
@@ -1021,6 +1126,7 @@ def check(
     stage: str,
     java_jar: Path | None = None,
     java_tools_dir: Path | None = None,
+    ruff: str = "ruff",
 ) -> None:
     records = verified_bundle(bundle)
     if stage != "source":
@@ -1036,6 +1142,35 @@ def check(
         if r["status"] == "captured"
     ]
     record = next(iter(records.values()))
+    if record["target"] == "python":
+        report = (
+            python_source(sources, record["profile"], ruff)
+            if sources
+            else {
+                "status": "blocked",
+                "reason": "no generated Python files",
+                "checks": {},
+            }
+        )
+        report.update(
+            revision=record["revision"],
+            profile=record["profile"],
+            compiler_sha256=record["package_hashes"]["phs"],
+            policy_sha256=record["policy_sha256"],
+            source_status=report["status"],
+            generation_failures=failures.copy(),
+        )
+        if failures:
+            report["status"] = "failed"
+        (bundle / "python-source.json").write_text(
+            json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        print(f"Python source checks ({len(sources)}): {report['source_status']}")
+        if "reason" in report:
+            failures.append(report["reason"])
+        for name, result in report["checks"].items():
+            if not result["passed"]:
+                failures.append(f"{name}: {result['diagnostic']}")
     if record["target"] == "java" and sources:
         if java_jar is None or java_tools_dir is None:
             raise ValueError("Java source checks require --java-jar and --java-tools")
@@ -1054,7 +1189,8 @@ def check(
                 failures.append(f"{name}: {result['diagnostic']}")
     if failures:
         raise ValueError("; ".join(failures))
-    print(f"{stage} preflight: {len(records)} records verified (integrity only)")
+    if record["target"] != "python":
+        print(f"{stage} preflight: {len(records)} records verified (integrity only)")
 
 
 def version(*cmd):
@@ -1106,6 +1242,7 @@ def main():
     validate.add_argument(
         "--artifacts", type=Path, help="reviewed runtime package manifest"
     )
+    validate.add_argument("--ruff", default="ruff", help="path to Ruff 0.15.21")
     validate.add_argument("--java-jar", type=Path, help="packaged Physure JAR")
     validate.add_argument(
         "--java-tools", type=Path, help="directory containing pinned tool JARs"
@@ -1119,7 +1256,7 @@ def main():
             for key, result in report["results"].items():
                 print(key, result)
             return int(report["status"] != "passed")
-        check(args.bundle, args.stage, args.java_jar, args.java_tools)
+        check(args.bundle, args.stage, args.java_jar, args.java_tools, args.ruff)
         return 0
 
     phs = args.phs.resolve()

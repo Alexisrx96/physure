@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import codegen_quality as quality
 
@@ -105,7 +106,10 @@ class CaptureTests(unittest.TestCase):
             record.update(build_identity())
             path = root / "evidence.json"
             path.write_text(json.dumps(record), encoding="utf-8")
-        quality.check(bundle, "source")
+        self.assertEqual(len(quality.verified_bundle(bundle)), len(quality.cases()))
+        with patch.object(quality, "version", return_value="ruff 0.0.0"):
+            with self.assertRaisesRegex(ValueError, "expected ruff"):
+                quality.check(bundle, "source")
         record["revision"] = "d" * 40
         path.write_text(json.dumps(record), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "mixed"):
