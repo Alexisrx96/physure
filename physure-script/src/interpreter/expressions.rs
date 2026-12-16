@@ -300,7 +300,7 @@ fn derivative_of_text(expr_str: &str, order: usize, args: &[Expr]) -> PhysureRes
 impl PhsInterpreter {
     pub fn eval_expr(&self, expr: &Expr, env: &HashMap<String, PhsValue>) -> PhysureResult<PhsValue> {
         #[cfg(feature = "codegen-guard")]
-        assert!(std::env::var_os("PHS_CODEGEN_GUARD").is_none(), "interpreter entry forbidden: expressions");
+        super::guard_entry("expressions");
         self.check_budget()?;
         match expr {
             Expr::Quantity(node) => eval_quantity_literal(node),

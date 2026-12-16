@@ -581,3 +581,29 @@ fn web_exports_use_quantity_boundaries_and_infer_locals() {
         assert!(exported("x = 1 m\nresult = x", target, &["x"], "class").is_err());
     }
 }
+
+#[cfg(feature = "codegen-guard")]
+#[test]
+fn runtime_guard_terminates_before_foreign_code_can_swallow_entry() {
+    const FLAG: &str = "PHS_CODEGEN_GUARD";
+    if std::env::var(FLAG).as_deref() == Ok("runtime") {
+        let mut interpreter = physure_script::PhsInterpreter::default();
+        if std::env::var_os("EXPRESSION_CONTROL").is_some() {
+            interpreter.eval_expr(&physure_script::ast::Expr::Bool(true), &Default::default()).unwrap();
+        } else {
+            interpreter.run_statements(&parse_phs("1 + 1").unwrap()).unwrap();
+        }
+        return;
+    }
+    for kind in ["statements", "expressions"] {
+        let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "runtime_guard_terminates_before_foreign_code_can_swallow_entry", "--nocapture"])
+            .env(FLAG, "runtime").env_remove("EXPRESSION_CONTROL");
+        if kind == "expressions" {
+            cmd.env("EXPRESSION_CONTROL", "1");
+        }
+        let output = cmd.output().unwrap();
+        assert_eq!(output.status.code(), Some(86));
+        assert!(String::from_utf8_lossy(&output.stderr).contains(&format!("interpreter entry forbidden: {kind}")));
+    }
+}
