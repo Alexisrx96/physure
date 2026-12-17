@@ -436,13 +436,16 @@ class JavaSourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             producer = root / "producer.py"
+            # Match the compiler's LF output even on a CRLF checkout.
+            golden = quality.POLICY / "golden/java/script/Velocity.java"
+            velocity = golden.read_text(encoding="utf-8").encode("utf-8")
             producer.write_text(
                 "import sys\nfrom pathlib import Path\n"
                 "out = Path(sys.argv[-1])\n"
                 "if '--help' in sys.argv: print('--static --legacy'); sys.exit(0)\n"
                 "print('Generated profile: legacy-script')\n"
                 "if out.stem != 'Velocity': sys.exit(1)\n"
-                f"out.write_bytes({(quality.POLICY / 'golden/java/script/Velocity.java').read_bytes()!r})\n",
+                f"out.write_bytes({velocity!r})\n",
                 encoding="utf-8",
             )
             for case in quality.cases():
