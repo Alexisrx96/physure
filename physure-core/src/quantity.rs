@@ -529,7 +529,17 @@ impl Quantity {
                 "{m}^{exponent} cannot be computed for a negative base with a non-integer exponent"
             )));
         }
-        let exp_r = Rational64::from_f64(exponent).unwrap_or(Rational64::new(0, 1));
+        // An exponent that is no finite fraction (`inf`, NaN, `1e30`) cannot be applied to a unit. Reading it as zero
+        // dropped the unit (`(2 m)^1e30` was a bare `inf`); a base without dimensions has none to drop.
+        let exp_r = match Rational64::from_f64(exponent) {
+            Some(exp_r) => exp_r,
+            None if self.unit.dimensions.is_empty() => Rational64::new(0, 1),
+            None => {
+                return Err(PhysureError::DomainError(format!(
+                    "the exponent {exponent} cannot be applied to a unit: it is not a finite fraction that fits in 64 bits"
+                )))
+            }
+        };
         let new_value = self.value.propagate_pow(exponent)?;
         let new_unit = self.unit.try_pow(exp_r)?;
         RationalUnit::refuse_logarithmic_compound(&[&self.unit], &new_unit)?;

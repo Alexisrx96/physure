@@ -5,6 +5,7 @@
 use physure_core::error::PhysureResult;
 use physure_core::quantity::Quantity;
 use physure_core::units::Parser;
+use physure_core::RationalUnit;
 
 /// The text of the refusal; fails the test when there was none.
 fn refusal<T>(result: PhysureResult<T>) -> String {
@@ -108,4 +109,18 @@ fn nothing_at_the_edge_of_i64_panics() {
             let _ = x.div(&x);
         }
     }
+}
+
+#[test]
+fn an_exponent_that_is_no_finite_fraction_is_refused_for_a_unit() {
+    for exponent in [1e30, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        let message = refusal(q(2.0, "m").pow(exponent));
+        assert!(message.contains("exponent"), "{exponent}: {message}");
+    }
+}
+
+#[test]
+fn a_dimensionless_base_keeps_its_old_behaviour() {
+    let one = Quantity::new_scalar(1.0, 0.0, RationalUnit::dimensionless(), None, None);
+    assert!(one.pow(1e30).is_ok());
 }
