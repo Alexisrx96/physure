@@ -79,7 +79,7 @@ fn exponent_overflow() -> PhysureError {
 }
 
 /// A whole number as superscript digits: `2` is `²` and `-1` is `⁻¹`.
-fn superscript(number: i64) -> String {
+fn superscript(number: i128) -> String {
     const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
     number
         .to_string()
@@ -96,6 +96,11 @@ fn superscript(number: i64) -> String {
 /// (`s^(1/2)`, `s^(-1/3)`). Never the decimal of a fraction: a third as `⁰⋅³³³³…` is a number that is not
 /// the exponent, and no unit parser reads it back, while `^(1/3)` is exact and is read.
 pub fn power_text(numerator: i64, denominator: i64) -> String {
+    power_of(i128::from(numerator), denominator)
+}
+
+/// [`power_text`] for a numerator held wider than an `i64`, so that the magnitude of `i64::MIN` fits.
+fn power_of(numerator: i128, denominator: i64) -> String {
     if denominator == 1 {
         superscript(numerator)
     } else {
@@ -109,7 +114,8 @@ pub fn power_text(numerator: i64, denominator: i64) -> String {
 pub fn unit_text(dimensions: &[(String, (i64, i64))]) -> String {
     let (mut numerator, mut denominator) = (Vec::new(), Vec::new());
     for (symbol, (n, d)) in dimensions {
-        let term = if (n.abs(), *d) == (1, 1) { symbol.clone() } else { format!("{symbol}{}", power_text(n.abs(), *d)) };
+        let magnitude = i128::from(*n).abs(); // `n.abs()` overflows for i64::MIN
+        let term = if (magnitude, *d) == (1, 1) { symbol.clone() } else { format!("{symbol}{}", power_of(magnitude, *d)) };
         if *n > 0 { numerator.push(term) } else { denominator.push(term) }
     }
     let (n, d) = (numerator.join("·"), denominator.join("·"));

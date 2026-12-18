@@ -4,7 +4,7 @@
 
 use physure_core::error::{PhysureError, PhysureResult};
 use physure_core::quantity::Quantity;
-use physure_core::units::Parser;
+use physure_core::units::{unit_text, Parser};
 use physure_core::RationalUnit;
 
 /// The text of the refusal; fails the test when there was none.
@@ -141,4 +141,13 @@ fn zero_to_a_positive_power_is_still_zero() {
     let zero = q(0.0, "m").pow(2.0).unwrap();
     assert_eq!(zero.value.mean(), 0.0);
     assert_eq!(zero.unit.dimensions_map()["m"], (2, 1));
+}
+
+#[test]
+fn a_unit_with_an_exponent_of_i64_min_prints_without_panicking() {
+    // `m^-9223372036854775807 / m` has the exponent i64::MIN, whose absolute value does not fit in an i64
+    let unit = Parser::parse_expression("m^-9223372036854775807 / m").unwrap();
+    assert_eq!(unit.dimensions_map()["m"], (i64::MIN, 1));
+    assert!(unit.symbolic_repr().starts_with("1/m"));
+    assert!(unit_text(&[("m".to_string(), (i64::MIN, 1))]).starts_with("1/m"));
 }
