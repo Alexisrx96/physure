@@ -98,7 +98,8 @@ pub struct Finding {
     pub line: usize,
     /// `error` or `warning`.
     pub severity: &'static str,
-    /// The checker's code, or `syntax`, `runtime`, `limit` (depth, stack, time or output) or `forbidden`.
+    /// The checker's code, or `syntax`, `runtime`, `limit` (depth, stack, time or output), `forbidden` or `panic` (the
+    /// interpreter itself panicked; only `phs eval` reports it).
     pub code: String,
     pub message: String,
 }

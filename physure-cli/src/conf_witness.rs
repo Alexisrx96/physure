@@ -108,7 +108,7 @@ pub fn read_script(path: &Path) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|e| format!("{shown}: is not UTF-8 text ({e})"))
 }
 
-fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+pub(crate) fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
     if let Some(text) = payload.downcast_ref::<&str>() {
         (*text).to_string()
     } else if let Some(text) = payload.downcast_ref::<String>() {
