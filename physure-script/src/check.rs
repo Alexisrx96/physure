@@ -84,6 +84,7 @@ pub fn explains(code: &str, finding_message: &str, runtime_message: &str) -> boo
         "temperature-points" => [
             ("cannot be added", "cannot add two absolute temperatures"),
             ("multiplied or divided", "cannot multiply or divide the absolute temperature"),
+            ("cannot be compared", "cannot compare a temperature point"),
         ]
         .iter()
         .any(|(finding, runtime)| finding_message.contains(finding) && runtime_message.contains(runtime)),
@@ -157,12 +158,16 @@ pub fn check_program(program: &Program, registry: &UnitRegistry) -> Vec<Diagnost
 // ---- dimensions
 
 /// A dimension by dimension symbol (`L`, `M`, `T`, `A`...), whether it is an absolute temperature, whether it is a
-/// level (`dB`, `pH`: a logarithmic unit), and the value when it is a dimensionless literal (an exponent is read from
-/// it).
+/// temperature interval, whether it is a level (`dB`, `pH`: a logarithmic unit), and the value when it is a
+/// dimensionless literal (an exponent is read from it).
 #[derive(Clone, Debug, PartialEq, Default)]
 struct Dim {
     exps: BTreeMap<String, Rational64>,
     point: bool,
+    /// A temperature interval the program proves, as `RationalUnit::is_interval` reads it: a unit the catalog flags
+    /// (`delta_celsius`), a difference of two points, a sum or a scaling of intervals, the spread of a point. A `K` of
+    /// unknown kind is not one (`300 K` may be a point or an interval), so it compares with either.
+    interval: bool,
     level: bool,
     constant: Option<f64>,
 }
@@ -254,7 +259,13 @@ impl Ty {
     fn key(&self) -> String {
         match self {
             Ty::Unknown => "?".to_string(),
-            Ty::Qty(dim) => format!("{}{}{}", dim.text(), if dim.point { "@" } else { "" }, if dim.level { "~" } else { "" }),
+            Ty::Qty(dim) => format!(
+                "{}{}{}{}",
+                dim.text(),
+                if dim.point { "@" } else { "" },
+                if dim.interval { "#" } else { "" },
+                if dim.level { "~" } else { "" }
+            ),
             Ty::Bool => "bool".to_string(),
             Ty::Text(_) => "text".to_string(),
             Ty::Vector => "vector".to_string(),
@@ -728,7 +739,10 @@ impl<'a> Checker<'a> {
         if let Ty::Qty(dim) = &from {
             self.check_conversion_dimension(dim, &target, clean);
         }
-        Ty::Qty(Dim { constant: None, ..target })
+        // an interval stays one in a unit without a zero point (`(T2 - T1) => K`), as `RationalUnit::converted_from`
+        let interval = target.interval
+            || matches!(&from, Ty::Qty(dim) if dim.interval && dim.same_dimension(&target) && !target.point && !target.level);
+        Ty::Qty(Dim { constant: None, interval, ..target })
     }
 
     /// Reports the conversion of a quantity of dimension `dim` to the unit `clean` (of dimension `target`) when
@@ -781,8 +795,11 @@ impl<'a> Checker<'a> {
             (Some(x), Some(y), _) => Some(x - y),
             _ => None,
         };
+        // two points make an interval, and so do two intervals (`RationalUnit::sum_unit`); a `K` of unknown kind makes
+        // the result unknown
+        let interval = (op == BinaryOp::Sub && a.point && b.point) || (a.interval && b.interval);
         // the sum of two levels is a level (of the summed ratios), as the core reads it
-        Ty::Qty(Dim { exps: a.exps.clone(), point, level: a.level && b.level, constant })
+        Ty::Qty(Dim { exps: a.exps.clone(), point, interval, level: a.level && b.level, constant })
     }
 
     /// Whether the result of a sum or difference is an absolute temperature; `None` when the operands may not be
@@ -1068,6 +1085,14 @@ impl<'a> Checker<'a> {
             if let Some(message) = message {
                 self.report(Severity::Error, "dimension-mismatch", message);
             }
+            // `RationalUnit::point_against_interval`: no comparison relates a point and an interval, in either order
+            if (a.point && b.interval) || (a.interval && b.point) {
+                self.report(
+                    Severity::Error,
+                    "temperature-points",
+                    "an absolute temperature cannot be compared with a temperature interval: an interval is how far apart two points are, not where one is; compare a difference of two points with the interval (`T2 - T1 > 5 delta_degC`)".to_string(),
+                );
+            }
         }
         Ty::Bool
     }
@@ -1082,14 +1107,15 @@ fn dim_of(facts: &physure_core::units::UnitFacts) -> Dim {
         .filter(|(_, power)| *power != Rational64::from_integer(0))
         .collect();
     let point = facts.kind == UnitKind::Point;
-    Dim { exps, point, level: !facts.is_linear && !point, constant: None }
+    Dim { exps, point, interval: facts.interval, level: !facts.is_linear && !point, constant: None }
 }
 
 /// The operand of `a op b` (a product or a quotient) whose kind the result keeps, as the core does: an absolute
 /// temperature times or over an exact sign stays a point in its own scale (`-10 degC`, which the parser reads as
 /// `-1 * 10 degC`, and `-t`; a point is never a divisor), and a level times or over a plain number stays a level
-/// with its unit name (`5 dB * 2`, `2 * 5 dB`, and `-5 dB`, read as `-1 * 5 dB`, prints `-5.0 dB`). `None` for
-/// every other product or quotient.
+/// with its unit name (`5 dB * 2`, `2 * 5 dB`, and `-5 dB`, read as `-1 * 5 dB`, prints `-5.0 dB`); an interval
+/// times or over a ratio stays an interval (`2 * (T2 - T1)`, `(T2 - T1) / 2`, never a ratio over an interval).
+/// `None` for every other product or quotient.
 fn kind_kept_by<'d>(op: BinaryOp, a: &'d Dim, b: &'d Dim) -> Option<&'d Dim> {
     let is_sign = |d: &Dim| d.exps.is_empty() && matches!(d.constant, Some(c) if c.abs() == 1.0);
     let multiplies = op == BinaryOp::Mul;
@@ -1104,6 +1130,12 @@ fn kind_kept_by<'d>(op: BinaryOp, a: &'d Dim, b: &'d Dim) -> Option<&'d Dim> {
         return Some(a);
     }
     if b.level && a.is_ratio() && multiplies {
+        return Some(b);
+    }
+    if a.interval && b.is_ratio() {
+        return Some(a);
+    }
+    if b.interval && a.is_ratio() && multiplies {
         return Some(b);
     }
     None
@@ -1129,7 +1161,7 @@ fn dimension_function(name: &str, args: &[Ty]) -> Ty {
         // uncertainty is in the unit of the measurement it expands
         "dof" | "coverage_factor" => Ty::Qty(Dim::dimensionless()),
         "expanded" => match args.first() {
-            Some(Ty::Qty(dim)) => Ty::Qty(Dim { constant: None, point: false, ..dim.clone() }),
+            Some(Ty::Qty(dim)) => Ty::Qty(Dim { constant: None, point: false, interval: dim.point || dim.interval, ..dim.clone() }),
             _ => Ty::Unknown,
         },
         "abs" | "floor" | "ceil" => match only_quantity(args) {
@@ -1138,7 +1170,7 @@ fn dimension_function(name: &str, args: &[Ty]) -> Ty {
         },
         // the spread of a temperature point is an interval (`Quantity::spread`), as `expanded` above
         "uncertainty" | "sigma" => match only_quantity(args) {
-            Some(dim) => Ty::Qty(Dim { constant: None, point: false, ..dim }),
+            Some(dim) => Ty::Qty(Dim { constant: None, point: false, interval: dim.point || dim.interval, ..dim }),
             None => Ty::Unknown,
         },
         "round" => match args.first() {
