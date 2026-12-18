@@ -93,11 +93,19 @@ def coverage_factor(x: Any, p: Any) -> float:
 
 
 def expanded(x: Any, p: Any) -> Any:
-    """Expanded uncertainty `U = k u_c`, an exact quantity in the unit of `x` (0.0 for a number)."""
+    """Expanded uncertainty `U = k u_c`, an exact quantity in the unit of `x` (0.0 for a number).
+
+    For a temperature point (`degC`, `degF`, a K that holds one) it is an interval in K, as in PHS
+    (`Quantity::spread`): `T - U` and `T + U` are the points of the coverage interval.
+    """
     if not hasattr(x, "expanded"):
         return 0.0
     result = x.expanded(_probability(p))
-    return Q_(result.expanded_uncertainty, result.unit)
+    if not x._is_point():
+        return Q_(result.expanded_uncertainty, result.unit)
+    base = result.unit.base_unit(x.system)
+    scale = result.unit.conversion_factor_to(base, x.system)
+    return x._made_interval(Q_(result.expanded_uncertainty * scale, base))
 
 
 def from_samples(values: Any) -> Any:

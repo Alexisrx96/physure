@@ -342,13 +342,12 @@ fn ternary(args: &[PhsValue]) -> PhysureResult<Option<PhsValue>> {
     Ok(Some(if holds { then.clone() } else { otherwise.clone() }))
 }
 
-/// The standard uncertainty as a quantity in the same unit, so it can be fed back
-/// into arithmetic (`uncertainty(x) / x => %`). Anything without one reports zero.
+/// The standard uncertainty as a quantity of its own, so it can be fed back into arithmetic (`uncertainty(x) / x =>
+/// %`): in the unit of `x`, and for a temperature point (`degC`, `degF`) an interval in kelvin, not a point
+/// (`Quantity::spread`). Anything without one reports zero.
 fn uncertainty_builtin(args: &[PhsValue]) -> PhysureResult<Option<PhsValue>> {
     match args.first() {
-        Some(PhsValue::Quantity(q)) => Ok(Some(PhsValue::Quantity(
-            physure_core::Quantity::new_scalar(q.value.std_dev(), 0.0, q.unit.clone(), None, None),
-        ))),
+        Some(PhsValue::Quantity(q)) => Ok(Some(PhsValue::Quantity(q.spread(q.value.std_dev())?))),
         Some(PhsValue::Number(_)) => Ok(Some(PhsValue::Number(0.0))),
         _ => Err(PhysureError::Generic("uncertainty expects a quantity".into())),
     }
