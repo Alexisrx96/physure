@@ -173,6 +173,20 @@ assert(uncertainty(a - a) == 0 m, "The same reading cancels")
 assert(abs(uncertainty(a - b) - 1.41421356237 m) < 1e-9 m, "Independent readings")
 ```
 
+## Treat temperature uncertainty as an interval
+
+For a reading of 20 °C, a standard uncertainty of 0.5 °C spans 0.5 K.
+Add `sigma(temperature)` to the reading to find the point one standard
+deviation above it. The result is a temperature point on the original scale.
+
+<!-- phs-example: good -->
+```phs
+temperature = 20 +/- 0.5 dof 2 degC
+upper = temperature + sigma(temperature)
+assert(sigma(temperature) == 0.5 K, "The spread is a half-kelvin interval")
+assert(upper == 20.5 degC, "One standard deviation above the reading")
+```
+
 ## Declare parameter units and document the function
 
 Start a definition with `fn` so it stands out from assignments. Parameter units let
