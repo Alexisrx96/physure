@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An exponent that is no finite fraction dropped the unit** (commit `fdcb6b14`): `(2 m)^1e30` and `(2 m)^inf` answered a bare `inf`; they are domain errors.
 - **`0 m^-1` answered an infinite quantity** (commit `9c8e9b3b`; crucible cases `mechanics.zero-negative-*`): zero to a negative power is a domain error. The integral of `x^(-2)` over `[-1, 1]` was refused before and still is; its message now names the cause at the node `x = 0`.
 - **The static checker panicked on a dimension exponent that does not fit in 64 bits** (commit `74b4cd78`): `x = 1 m^9223372036854775807` followed by `x * 1 m` panicked in the checker that `phs eval`, `phs check` and the language server run, and `phs eval` then waited out its sandbox deadline. The checker now says nothing about such a product and the interpreter refuses it with the domain error above.
+- **A unit whose exponent is `i64::MIN` panicked when it was printed** (commit `cd1b46ac`): `m^-9223372036854775807 / m` made `phs unit`, the registry's facts and the language server take the absolute value of an exponent that does not fit in 64 bits. The text is now the exact exponent.
 
 ## [0.5.1] - 2026-12-14
 
