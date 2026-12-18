@@ -58,7 +58,8 @@ fn coverage_factor(args: &[PhsValue]) -> PhysureResult<PhsValue> {
     Ok(PhsValue::Number(as_quantity("coverage_factor", x)?.coverage_factor(p)?))
 }
 
-/// `expanded(x, p)`: the expanded uncertainty `U = k u_c`, in the unit of `x`, as an exact bound.
+/// `expanded(x, p)`: the expanded uncertainty `U = k u_c`, in the unit of `x`, as an exact bound; for a temperature
+/// point an interval in kelvin (`Quantity::spread`), so `x - U` and `x + U` are the points of the coverage interval.
 fn expanded(args: &[PhsValue]) -> PhysureResult<PhsValue> {
     let [x, p] = args else { return Err(arity("expanded", 2)) };
     let p = probability("expanded", p)?;
@@ -66,7 +67,7 @@ fn expanded(args: &[PhsValue]) -> PhysureResult<PhsValue> {
     let u = q.expanded(p)?.expanded_uncertainty;
     Ok(match x {
         PhsValue::Number(_) => PhsValue::Number(u),
-        _ => PhsValue::Quantity(Quantity::new_scalar(u, 0.0, q.unit, None, None)),
+        _ => PhsValue::Quantity(q.spread(u)?),
     })
 }
 

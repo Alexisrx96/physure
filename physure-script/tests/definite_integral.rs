@@ -217,8 +217,9 @@ fn the_integrand_sees_the_scope_of_the_call_in_phs_eval_and_in_a_function() {
 #[test]
 fn a_closed_form_that_jumps_inside_the_interval_is_refused() {
     // before: -2.0, a negative answer for a positive integrand whose integral diverges
-    // the midpoint 0 is a node of the quadrature, where x^-2 is not finite
-    assert!(refused(r#"integral("x^(-2)", "x", -1, 1)"#).contains("not finite at x = 0"));
+    // the midpoint 0 is a node of the quadrature, where x^-2 is undefined: zero has no negative power
+    let message = refused(r#"integral("x^(-2)", "x", -1, 1)"#);
+    assert!(message.contains("cannot be evaluated at x = 0") && message.contains("zero has no negative power"), "{message}");
     // before: -0.1425 (tan(3) - tan(0), across the pole of sec^2 at pi/2)
     assert!(refused(r#"integral("sec(x)^2", "x", 0, 3)"#).starts_with("integral: "));
     assert!(refused(r#"integral("1/cos(x)^2", "x", 0, 3)"#).contains("did not converge"));

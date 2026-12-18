@@ -473,23 +473,25 @@ fn substitute(args: &[PhsValue]) -> PhysureResult<Option<PhsValue>> {
         return Err(generic_error("substitute expects (equation_or_string, target_symbol, replacement_or_equation)"));
     }
     let target_str = string_arg(args, 1, "substitute target must be a symbol string")?;
-    let replacement = format!("({})", replacement_text(&args[2]));
+    // The texts are read before anything is replaced, so a symbol is a whole name (`x1`, `time`), the name of a
+    // function (`exp`, `sin`) is never rewritten, and the replacement needs no parentheses around it.
+    let replacement = crate::symbolic::SymbolicParser::parse_str(&replacement_text(&args[2]))?;
 
-    let replaced_equation = |left: &str, right: &str| -> PhysureResult<Option<PhsValue>> {
-        let new_l = crate::symbolic::SymbolicParser::parse_str(&left.replace(target_str, &replacement))?;
-        let new_r = crate::symbolic::SymbolicParser::parse_str(&right.replace(target_str, &replacement))?;
-        Ok(Some(PhsValue::Equation(new_l, new_r)))
+    let replace = |node: crate::symbolic::Node| node.subst(target_str, &replacement).simplify();
+    let replaced_equation = |left: crate::symbolic::Node, right: crate::symbolic::Node| -> PhysureResult<Option<PhsValue>> {
+        Ok(Some(PhsValue::Equation(replace(left), replace(right))))
     };
     match &args[0] {
-        PhsValue::Equation(l, r) => replaced_equation(&l.to_phs_string(), &r.to_phs_string()),
+        PhsValue::Equation(l, r) => replaced_equation(l.clone(), r.clone()),
         PhsValue::String(eq_str) => {
             if let Some(sign) = equation_sign(eq_str) {
                 let (left, right) = (&eq_str[..sign], &eq_str[sign + 1..]);
                 if equation_sign(right).is_none() {
-                    return replaced_equation(left.trim(), right.trim());
+                    let parse = |text: &str| crate::symbolic::SymbolicParser::parse_str(text.trim());
+                    return replaced_equation(parse(left)?, parse(right)?);
                 }
             }
-            let new_node = crate::symbolic::SymbolicParser::parse_str(&eq_str.replace(target_str, &replacement))?;
+            let new_node = replace(crate::symbolic::SymbolicParser::parse_str(eq_str)?);
             Ok(Some(PhsValue::String(new_node.to_string())))
         }
         _ => Err(generic_error("substitute base must be an equation or string")),

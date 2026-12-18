@@ -579,6 +579,11 @@ Expected: Build succeeds and module loads.
 > regression test (`test_named_unit_parameter_rejects_matching_foreign_quantity`) so a future
 > `physure-script` fix is noticed rather than silently masked.
 >
+> **Fixed (2026-12-18, commit `6735314e`):** the bug was in the bridge, not in `physure-script`:
+> `_to_core_quantity` now reads the unit with `UnitRegistry.expand`, and `_to_domain_value` returns
+> a result in a name that expands back to its unit or in its coherent unit (`Quantity::to_coherent`),
+> so the scale is no longer dropped. The test is an ordinary test and passes.
+>
 > Additional tests beyond the plan's two happy-path snippets: missing function
 > (`AttributeError` via `__getattr__`), missing required kwarg (`ValueError`), wrong-dimension
 > argument (`ValueError`, proving `_to_core_quantity` actually prevents the silent-unit-drop

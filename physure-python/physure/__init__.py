@@ -27,7 +27,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 # ── Version ───────────────────────────────────────────────────────────────────
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 # ── Rust-first: hard import of native core ────────────────────────────────────
 # Unlike measurekit, physure has NO pure-Python fallback.

@@ -796,8 +796,8 @@ impl UnitRegistry {
                 suggestion: self.closest_symbol(symbol),
                 symbol: symbol.clone(),
             })?;
-            let power = unit.pow(Rational64::new(*n, *d));
-            let product = expanded.mul(&power);
+            let power = unit.try_pow(Rational64::new(*n, *d))?;
+            let product = expanded.try_mul(&power)?;
             RationalUnit::refuse_logarithmic_compound(&[&expanded, &power], &product)?;
             expanded = product;
         }

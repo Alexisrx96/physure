@@ -131,6 +131,8 @@ const ONE_PROBLEM: &[(&str, usize, &str)] = &[
     ("temperature-points", 1, "20 degC * 2"),
     ("temperature-points", 1, "20 degC / 2"),
     ("temperature-points", 1, "2 / 5 degC"),
+    ("temperature-points", 1, "(20 degC - 10 degC) < 20 degC"),
+    ("temperature-points", 1, "20 degC == 5 delta_celsius"),
     ("not-a-bool", 2, "x = 5\nif x then 1 else 2"),
     ("not-a-bool", 1, "if 5 m then 1 else 2"),
     ("not-a-bool", 2, "x = 2 m\nx ? 1 : 2"),
@@ -172,6 +174,11 @@ fn the_checker_explains_an_interpreter_error_only_by_its_own_words_and_names() {
     assert!(!explains("temperature-points", added, "cannot multiply or divide the absolute temperature 'degC' by a plain number: the result depends on the scale"));
     assert!(explains("temperature-points", scaled, "cannot multiply or divide the absolute temperature 'degC' by a plain number: the result depends on the scale"));
     assert!(!explains("temperature-points", scaled, "cannot subtract the absolute temperature 'degC' from the interval 'K'"));
+    let compared = "an absolute temperature cannot be compared with a temperature interval: an interval is how far apart two points are, not where one is";
+    let refusal = "cannot compare a temperature point (`20.0 degC`) with a temperature interval (`10.0 K`): an interval is how far apart two points are, not where one is";
+    assert!(explains("temperature-points", compared, refusal));
+    assert!(!explains("temperature-points", compared, "cannot add two absolute temperatures ('degC' and 'degC'): add an interval to one of them"));
+    assert!(!explains("temperature-points", added, refusal));
     // the same function, or the same parameter of the same function
     let sin = "sin expects an angle or a dimensionless value, got L";
     assert!(explains("bad-argument", sin, "sin expects an angle or a dimensionless value, got 'm'"));
@@ -298,6 +305,16 @@ fn describe_unit_answers_what_the_core_knows() {
     let celsius = describe_unit("degC").unwrap();
     assert_eq!((celsius.kind, celsius.linear), ("point", false));
     assert_eq!(describe_unit("fooz").unwrap_err(), "unknown unit 'fooz'");
+}
+
+#[test]
+fn describe_unit_says_why_a_unit_cannot_be_read() {
+    // the parser read the text and refused it: that is not an unknown unit
+    let message = describe_unit("m^(1/0)").unwrap_err();
+    assert!(message.contains("'m^(1/0)'") && message.contains("denominator"), "{message}");
+    assert!(!message.contains("unknown unit"), "{message}");
+    let message = describe_unit("m^9223372036854775807 * m").unwrap_err();
+    assert!(message.contains("exponent"), "{message}");
 }
 
 #[test]

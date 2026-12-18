@@ -26,6 +26,20 @@ fn assert_clean(source: &str) {
     eval_phs(source).unwrap_or_else(|e| panic!("{source:?}: the interpreter refuses a clean program: {e}"));
 }
 
+/// The checker cannot say what the dimension is and says nothing, and the interpreter refuses the program.
+fn assert_left_to_the_interpreter(source: &str) {
+    assert!(found(source).is_empty(), "{source:?}: {:?}", found(source));
+    assert!(eval_phs(source).is_err(), "{source:?}: the interpreter accepts it");
+}
+
+#[test]
+fn a_dimension_exponent_that_does_not_fit_is_left_to_the_interpreter() {
+    // the checker added, subtracted and multiplied these exponents unchecked, and panicked
+    assert_left_to_the_interpreter("x = 1 m^9223372036854775807\ny = x * 1 m\ny");
+    assert_left_to_the_interpreter("x = 1 m^9223372036854775807\ny = x / 1 m^-1\ny");
+    assert_left_to_the_interpreter("x = 1 m^9223372036854775807\nx ^ 2");
+}
+
 // ---- sums, differences, comparisons
 
 #[test]
@@ -123,6 +137,66 @@ d * 2");
     assert_refused("20 degC / 2", 1, "temperature-points");
     // an absolute temperature in a product with a dimensioned quantity is the absolute scale
     assert!(errors("8.314 J/(mol*K) * 25 degC").is_empty());
+}
+
+/// The core refuses a temperature point against a temperature interval, in either order and with every comparison
+/// (`RationalUnit::point_against_interval`). The checker follows an interval where the program proves one: a unit the
+/// catalog flags, a difference of two points, a sum or a scaling of intervals, the spread of a point.
+#[test]
+fn a_temperature_point_is_not_compared_with_an_interval() {
+    for source in [
+        "(20 degC - 10 degC) < 20 degC",
+        "(20 degC - 10 degC) >= 20 degC",
+        "20 degC > 5 delta_celsius",
+        "20 degC == 5 delta_celsius",
+        "5 delta_celsius != 20 degC",
+        "20 degC <= (20 degC - 10 degC)",
+        "(5 delta_celsius + 5 delta_celsius) < 20 degC",
+        "(5 delta_celsius - 2 delta_celsius) < 20 degC",
+        "5 delta_celsius * 50 % < 20 degC",
+        "d = 20 degC - 10 degC\n2 * d < 20 degC",
+        "d = 20 degC - 10 degC\nd / 2 < 20 degC",
+        "d = 20 degC - 10 degC\n-d < 20 degC",
+        "abs(20 degC - 30 degC) < 20 degC",
+        "((20 degC - 10 degC) => K) < 20 degC",
+        "fn gap(a, b) = a - b\ngap(20 degC, 10 degC) < 20 degC",
+        // the spread of a point is an interval (`Quantity::spread`), and so is that of an interval
+        "m = 20 +/- 0.5 dof 2 degC\nsigma(m) < 20 degC",
+        "m = 20 +/- 0.5 dof 2 degC\nuncertainty(m) < 20 degC",
+        "m = 20 +/- 0.5 dof 2 degC\nexpanded(m, 0.95) < 20 degC",
+        "x = 20 +/- 0.5 dof 2 delta_celsius\nsigma(x) < 20 degC",
+    ] {
+        assert_refused(source, source.lines().count(), "temperature-points");
+    }
+}
+
+/// What the core compares is left alone: a point with a point, an interval with an interval, a `K` of unknown kind
+/// (a hand-written one, or one the checker cannot tell from a point) with either, and a point moved by an interval.
+#[test]
+fn what_the_core_compares_is_not_taken_for_a_point_against_an_interval() {
+    for source in [
+        "20 degC < 30 degC",
+        "20 degC < 300 K",
+        "300 K > 20 degC",
+        "(20 degC - 10 degC) < 20 K",
+        "(20 degC - 10 degC) < 5 delta_celsius",
+        "5 delta_celsius * 50 % < 4 delta_celsius",
+        "20 degC - 5 delta_celsius < 30 degC",
+        "(20 degC - 10 degC) + 20 degC < 30 degC",
+        "m = 20 +/- 0.5 dof 2 K\nsigma(m) < 20 degC",
+        "x = 20 +/- 0.5 dof 2 m\nsigma(x) < 1 m",
+    ] {
+        assert_clean(source);
+    }
+}
+
+/// A function is checked once for each kind of argument it gets: an interval does not leave its kind to the next
+/// call that passes a `K` of unknown kind, nor the other way round.
+#[test]
+fn the_kind_of_an_argument_is_part_of_what_a_call_remembers() {
+    let source = "fn id(x) = x\nid(5 delta_celsius) < 25 degC\nid(300 K) < 20 degC\nid(25 degC) < 30 degC\nid(5 delta_celsius) < 25 degC";
+    assert_eq!(errors(source), [(2, "temperature-points"), (5, "temperature-points")]);
+    assert_eq!(errors("fn id(x) = x\nid(300 K) < 20 degC\nid(5 delta_celsius) < 25 degC"), [(3, "temperature-points")]);
 }
 
 /// Unary minus is parsed as `-1 * x`, and the core takes an exact sign as a mirror of the number in its own

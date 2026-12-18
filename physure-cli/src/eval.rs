@@ -9,9 +9,12 @@
 //! integer `[Settings] monte_carlo_seed` in force, and from seed 0 when that setting is `random`. The document says
 //! which (`"seed": {"value": 0, "source": "flag" | "setting" | "default"}`).
 
+use crate::conf_witness::panic_text;
 use physure_script::report::{self, Report, SeedUsed};
 use physure_script::Limits;
 use std::io::Read;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 const DEFAULT_TIMEOUT_MS: u64 = 5_000;
@@ -92,22 +95,20 @@ fn outcome_of(report: &Report, seed: SeedUsed) -> Outcome {
     Outcome { json: serde_json::to_string_pretty(&json).unwrap_or_default(), exit_code: if report.ok { 0 } else { 1 } }
 }
 
-/// Runs `work` on its own thread and returns its report, or a report that says it did not return within `limit`.
+/// Runs `work` on its own thread and returns its report, or a report that says it panicked (with the panic's text)
+/// or did not return within `limit`. A thread that panics ends at once: it is not a thread that did not stop.
 fn with_watchdog(work: impl FnOnce() -> Report + Send + 'static, limit: Duration) -> Report {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(work());
+        let _ = sender.send(catch_unwind(AssertUnwindSafe(work)).map_err(|payload| panic_text(payload.as_ref())));
     });
-    receiver.recv_timeout(limit).unwrap_or_else(|_| Report {
-        ok: false,
-        results: Vec::new(),
-        diagnostics: vec![report::Finding {
-            line: 0,
-            severity: "error",
-            code: "limit".to_string(),
-            message: format!("the evaluation did not stop {} ms after its deadline", limit.as_millis()),
-        }],
-    })
+    let (code, message) = match receiver.recv_timeout(limit) {
+        Ok(Ok(report)) => return report,
+        Ok(Err(panic)) => ("panic", format!("the evaluation stopped on an internal error: {panic}")),
+        Err(RecvTimeoutError::Timeout) => ("limit", format!("the evaluation did not stop {} ms after its deadline", limit.as_millis())),
+        Err(RecvTimeoutError::Disconnected) => ("panic", "the evaluation ended without a result".to_string()),
+    };
+    Report { ok: false, results: Vec::new(), diagnostics: vec![report::Finding { line: 0, severity: "error", code: code.to_string(), message }] }
 }
 
 pub fn run_unit(args: &[String]) {
@@ -207,6 +208,16 @@ mod tests {
         assert!(!report.ok);
         assert_eq!(report.diagnostics[0].code, "limit");
         assert!(report.diagnostics[0].message.contains("did not stop"), "{}", report.diagnostics[0].message);
+    }
+
+    #[test]
+    fn the_watchdog_reports_an_evaluation_that_panics_as_a_panic_and_at_once() {
+        let started = std::time::Instant::now();
+        let report = with_watchdog(|| panic!("the interpreter broke"), Duration::from_secs(30));
+        assert!(started.elapsed() < Duration::from_secs(10), "it waited for the deadline");
+        assert!(!report.ok);
+        assert_eq!(report.diagnostics[0].code, "panic");
+        assert!(report.diagnostics[0].message.contains("the interpreter broke"), "{}", report.diagnostics[0].message);
     }
 
     #[test]

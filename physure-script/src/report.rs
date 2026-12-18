@@ -98,7 +98,8 @@ pub struct Finding {
     pub line: usize,
     /// `error` or `warning`.
     pub severity: &'static str,
-    /// The checker's code, or `syntax`, `runtime`, `limit` (depth, stack, time or output) or `forbidden`.
+    /// The checker's code, or `syntax`, `runtime`, `limit` (depth, stack, time or output), `forbidden` or `panic` (the
+    /// interpreter itself panicked; only `phs eval` reports it).
     pub code: String,
     pub message: String,
 }
@@ -371,7 +372,10 @@ pub fn describe_unit(symbol: &str) -> Result<UnitDescription, String> {
 }
 
 fn describe(registry: &UnitRegistry, symbol: &str) -> Result<UnitDescription, String> {
-    let facts = registry.facts(symbol).map_err(|_| format!("unknown unit '{symbol}'"))?;
+    let facts = registry.facts(symbol).map_err(|error| match error {
+        physure_core::PhysureError::UnknownUnit { .. } => format!("unknown unit '{symbol}'"),
+        other => format!("invalid unit '{symbol}': {other}"),
+    })?;
     Ok(UnitDescription {
         unit: symbol.to_string(),
         dimension: formula_text(&facts.dimension),

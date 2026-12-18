@@ -184,6 +184,40 @@ def test_the_helpers_of_exported_scripts_follow_the_phs_builtins():
     assert helpers.from_samples([1.0, 2.0, 3.0]).dof == 2.0
 
 
+@pytest.mark.parametrize(
+    ("scale", "point", "half", "kelvin_per_degree"),
+    [("degC", 20.0, 0.5, 1.0), ("degF", 68.0, 0.9, 5.0 / 9.0)],
+)
+def test_the_expanded_uncertainty_of_a_temperature_point_is_an_interval_in_kelvin(
+    scale, point, half, kelvin_per_degree
+):
+    """As in PHS (`Quantity::spread`): 0.5 on degC is 0.5 K, not the point 0.5 degC (273.65 K)."""
+    k = coverage_factor(0.95, 2.0)
+    t = Q_(point, scale, uncertainty=half, dof=2)
+    u = helpers.expanded(t, 0.95)
+    assert str(u.unit) == "K"
+    assert u.unit.interval
+    assert close(u.magnitude, k * half * kelvin_per_degree)
+    upper, lower = t + u, t - u  # the points of the coverage interval
+    assert str(upper.unit) == str(lower.unit) == scale
+    assert close(upper.magnitude, point + k * half)
+    assert close(lower.magnitude, point - k * half)
+    assert close(upper.uncertainty, half)
+
+
+def test_the_expanded_uncertainty_of_an_exact_temperature_is_a_zero_interval():
+    u = helpers.expanded(Q_(20.0, "degC"), 0.95)
+    assert (u.magnitude, str(u.unit), u.unit.interval) == (0.0, "K", True)
+
+
+def test_a_kelvin_that_holds_a_point_has_an_interval_for_its_expanded_uncertainty():
+    t = Q_(20.0, "degC", uncertainty=0.5, dof=2).to("K")
+    u = helpers.expanded(t, 0.95)
+    assert str(u.unit) == "K"
+    assert u.unit.interval
+    assert close((t + u).magnitude - (t - u).magnitude, 2 * u.magnitude)
+
+
 def test_the_end_gauge_of_the_guide_in_python():
     """JCGM 100:2008 H.1: the six contributions to the length, in nm, with their degrees of freedom."""
     budget = [

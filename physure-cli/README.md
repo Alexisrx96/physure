@@ -180,7 +180,7 @@ that turns the sandbox off; `phs <script.phs>` is the unrestricted way to run a 
   parser reads back; the empty string for no unit) as one consistent triple, and its `dimension` as the core
   writes it (`1` for dimensionless).
 - `diagnostics` merges the static checker (`dimension-mismatch`, `unknown-unit`, `unknown-name`, ...), `syntax`,
-  `runtime`, `limit` (depth, stack, time or output) and `forbidden`. A runtime error on a line the checker
+  `runtime`, `limit` (depth, stack, time or output), `forbidden` and `panic` (the interpreter itself panicked: the message has the panic's text and `results` is empty). A runtime error on a line the checker
   already reported is not repeated. After a `limit` the run stops; after any other error it goes on.
 - The exit code is 0 when `ok`, 1 when there is an error, 2 for a usage error or an unreadable file. A watchdog
   ends the process with a `limit` report if the deadline is not honoured.
