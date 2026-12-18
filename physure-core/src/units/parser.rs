@@ -2,6 +2,7 @@ use crate::error::{PhysureError, PhysureResult};
 use crate::units::rational::RationalUnit;
 use crate::units::registry::UnitRegistry;
 use num_rational::Rational64;
+use num_traits::CheckedDiv;
 use std::collections::HashMap;
 
 /// Normalizes unicode superscripts and subscripts in a string to standard ASCII digits.
@@ -320,7 +321,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// The exponent after `^`: a number, or `(n)` and `(n/d)` in parentheses.
+    /// The exponent after `^`: a number, or `(n)` and `(n/d)` in parentheses, where `n` and `d` are numbers as the
+    /// lexer reads them: `(0.5)` is 1/2, `(1.5/2)` is 3/4 and `(1/0.5)` is 2. A zero denominator and a quotient that
+    /// does not fit in 64 bits are errors, never a panic.
     fn parse_exponent(&mut self) -> PhysureResult<Rational64> {
         match self.current_token {
             Token::Number(n, d) => {
@@ -329,29 +332,35 @@ impl<'a> Parser<'a> {
             }
             Token::LParen => {
                 self.advance()?;
-                let num = self.take_integer("Expected exponent number inside '('")?;
-                let den = if self.current_token == Token::Div {
+                let numerator = self.take_number("Expected exponent number inside '('")?;
+                let exponent = if self.current_token == Token::Div {
                     self.advance()?;
-                    self.take_integer("Expected denominator inside '('")?
+                    let denominator = self.take_number("Expected denominator inside '('")?;
+                    if *denominator.numer() == 0 {
+                        return Err(PhysureError::ParseError("The denominator of an exponent cannot be zero".into()));
+                    }
+                    numerator
+                        .checked_div(&denominator)
+                        .ok_or_else(|| PhysureError::ParseError("The exponent is out of range".into()))?
                 } else {
-                    1
+                    numerator
                 };
                 if self.current_token != Token::RParen {
                     return Err(PhysureError::ParseError("Expected ')'".into()));
                 }
                 self.advance()?;
-                Ok(Rational64::new(num, den))
+                Ok(exponent)
             }
             ref tok => Err(PhysureError::ParseError(format!("Expected exponent number after '^', got {:?}", tok))),
         }
     }
 
-    /// The whole number at the current token (consumed), or the parse error `expected`.
-    fn take_integer(&mut self, expected: &str) -> PhysureResult<i64> {
+    /// The number at the current token (consumed) as the exact fraction it stands for, or the parse error `expected`.
+    fn take_number(&mut self, expected: &str) -> PhysureResult<Rational64> {
         match self.current_token {
-            Token::Number(n, _) => {
+            Token::Number(n, d) => {
                 self.advance()?;
-                Ok(n)
+                Ok(Rational64::new(n, d))
             }
             ref tok => Err(PhysureError::ParseError(format!("{}, got {:?}", expected, tok))),
         }
