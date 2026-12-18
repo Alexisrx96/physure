@@ -71,10 +71,7 @@ def _domain_unit(registry: Any, unit: Any) -> Any:
     """
     from physure.domain.measurement.units import CompoundUnit
 
-    try:
-        named = registry.parse_atomic(repr(unit)).dimensions
-    except ValueError:
-        named = unit.dimensions
+    named = registry.parse_atomic(repr(unit)).dimensions
     for dimensions in (unit.dimensions, named):
         candidate = CompoundUnit(dimensions)
         if registry.expand(candidate) == unit:
