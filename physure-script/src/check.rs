@@ -1132,8 +1132,13 @@ fn dimension_function(name: &str, args: &[Ty]) -> Ty {
             Some(Ty::Qty(dim)) => Ty::Qty(Dim { constant: None, point: false, ..dim.clone() }),
             _ => Ty::Unknown,
         },
-        "abs" | "floor" | "ceil" | "uncertainty" | "sigma" => match only_quantity(args) {
+        "abs" | "floor" | "ceil" => match only_quantity(args) {
             Some(dim) => Ty::Qty(Dim { constant: None, ..dim }),
+            None => Ty::Unknown,
+        },
+        // the spread of a temperature point is an interval (`Quantity::spread`), as `expanded` above
+        "uncertainty" | "sigma" => match only_quantity(args) {
+            Some(dim) => Ty::Qty(Dim { constant: None, point: false, ..dim }),
             None => Ty::Unknown,
         },
         "round" => match args.first() {
