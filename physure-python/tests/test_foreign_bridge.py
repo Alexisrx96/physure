@@ -33,31 +33,18 @@ def test_load_phs_and_invoke(tmp_path):
 
 
 def test_load_phs_with_chaining(tmp_path):
-    # Declared in plain base-SI compositions (kg, m, s), not named/derived/prefixed units
-    # ("bar", "mm", "Pa", ...) as the original plan sketch used. While investigating this
-    # task we found those trigger a separate, pre-existing `physure-script` bug (see
-    # `_to_core_quantity`'s docstring in `physure/module.py`): a foreign `Quantity` built in
-    # a named/derived/prefixed unit is rejected as dimensionally incompatible with a
-    # declared parameter of that very same unit, because `bind_param_value` parses the
-    # declared unit with a different (registry-expanding) parser than `parse_unit_expression`
-    # and this module's own bridge use (atomic) -- `UnitRegistry.get_unit` expands correctly
-    # and is not implicated. That bug is in `physure-script`, out of scope here, and
-    # cleanly reported separately -- this test instead proves the actual Task 5 deliverable
-    # (kwargs dispatch, cross-module chaining, real dimensional coercion, `.to()` conversion
-    # on the result) on the unit family that works correctly today.
     geom_file = tmp_path / "geom.phs"
     geom_file.write_text("fn pipe_area(d: m) = 3.1415926535 * (d / 2)^2\n")
     hydr_file = tmp_path / "hydr.phs"
-    hydr_file.write_text("fn thrust_force(P: kg/(m*s^2), A: m^2) = P * A\n")
+    hydr_file.write_text("fn thrust_force(P: Pa, A: m^2) = P * A\n")
 
     geom = physure.load_phs(geom_file)
     hydr = physure.load_phs(hydr_file)
 
     # Chaining the domain-Quantity output of one loaded module directly into another's
-    # kwarg -- the real point of the bridge: A never passes through a string.
-    force = hydr.thrust_force(
-        P="500000 kg/(m*s^2)", A=geom.pipe_area(d="0.05 m")
-    )
+    # kwarg -- the real point of the bridge: A never passes through a string. The units
+    # are the prefixed ones physics is written in (kPa, mm), converted to the declared ones.
+    force = hydr.thrust_force(P="500 kPa", A=geom.pipe_area(d="50 mm"))
     assert force.to("N").magnitude == pytest.approx(981.7477, rel=1e-6)
 
 
@@ -141,34 +128,125 @@ def test_module_wrapper_dir_lists_functions(tmp_path):
     assert {"area", "perimeter"}.issubset(set(dir(mod)))
 
 
-@pytest.mark.xfail(
-    reason=(
-        "Pre-existing physure-script bug, out of scope for Task 5 (see "
-        "physure/module.py's _to_core_quantity docstring): PhsModule::bind_param_value "
-        "(physure-script/src/interpreter/expressions.rs) parses a declared parameter unit "
-        "with the registry-expanding parser, while parse_unit_expression and this module's "
-        "own bridge (_to_core_quantity, reconstructing atomically from a CompoundUnit's raw "
-        ".exponents) stay atomic/unexpanded. UnitRegistry.get_unit -- used internally by "
-        "domain Quantity objects like 10 * N -- was independently verified to expand "
-        "correctly and is NOT implicated. RationalUnit::same_dimensions compares raw symbol "
-        "keys rather than reduced dimensions, so a dimensionally-identical foreign Quantity "
-        "in a named/derived/prefixed unit is rejected. Pinned here (rather than silently "
-        "working around it) so a physure-script fix flips this to an unexpected pass and "
-        "gets noticed."
-    ),
-    strict=True,
-)
-def test_named_unit_parameter_rejects_matching_foreign_quantity(tmp_path):
+def test_named_unit_parameter_accepts_matching_foreign_quantity(tmp_path):
     grams_file = tmp_path / "g_mass.phs"
     grams_file.write_text("fn identity(m: g) = m\n")
 
     mod = physure.load_phs(grams_file)
 
-    # 5 g is exactly what `m: g` declares -- this should succeed, not raise.
+    # 5 g is exactly what `m: g` declares: it is accepted, and it comes back as 5 g
+    # (0.005 kg), not as the 5 kg of a result that lost its scale.
     from physure.units import g
 
     result = mod.identity(m=5.0 * g)
     assert result.magnitude == pytest.approx(5.0)
+    assert result.to("kg").magnitude == pytest.approx(0.005)
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "g",
+        "mg",
+        "km",
+        "mm",
+        "N",
+        "kN",
+        "kPa",
+        "bar",
+        "kJ",
+        "kWh",
+        "h",
+        "min",
+        "km/h",
+        "mm^2",
+        "degC",
+        "percent",
+        "ppm",
+    ],
+)
+def test_a_quantity_in_a_named_or_scaled_unit_comes_back_as_itself(
+    tmp_path, unit
+):
+    phs_file = tmp_path / "identity.phs"
+    phs_file.write_text(f"fn identity(x: {unit}) = x\n")
+    mod = physure.load_phs(phs_file)
+
+    back = mod.identity(x=physure.Q_(7.0, unit))
+
+    assert back.to(unit).magnitude == pytest.approx(7.0)
+
+
+def test_an_argument_in_another_scale_is_converted_to_the_declared_unit(
+    tmp_path,
+):
+    phs_file = tmp_path / "length.phs"
+    phs_file.write_text("fn identity(d: m) = d\n")
+    mod = physure.load_phs(phs_file)
+
+    back = mod.identity(d=physure.Q_(5.0, "km"))
+
+    assert back.to("m").magnitude == pytest.approx(5000.0)
+
+
+@pytest.mark.parametrize(
+    ("body", "unit", "magnitude"),
+    [
+        ("x * 2 km", "m", 2000.0),
+        ("x * 5 g", "kg", 0.005),
+        ("x * (3 mm)^2", "m^2", 9e-6),
+        ("x * 4 kJ / 2 kg", "m^2/s^2", 2000.0),
+        ("x * 36 km/h", "m/s", 10.0),
+        ("x * 20 degC", "K", 293.15),
+    ],
+)
+def test_a_result_in_a_scaled_unit_keeps_its_scale(
+    tmp_path, body, unit, magnitude
+):
+    # The interpreter holds `2 km` as a 2 with a unit worth 1000 m: a host that kept the 2
+    # and the dimension alone read it as 2 m.
+    phs_file = tmp_path / "scaled.phs"
+    phs_file.write_text(f"fn result(x) = {body}\n")
+    mod = physure.load_phs(phs_file)
+
+    assert mod.result(1.0).to(unit).magnitude == pytest.approx(magnitude)
+
+
+def test_a_ratio_of_two_scales_is_the_plain_number_it_is(tmp_path):
+    # `2 km / 500 m` is held as 0.004 in a dimensionless unit worth 1000
+    phs_file = tmp_path / "ratio.phs"
+    phs_file.write_text("fn ratio(x) = x * 2 km / 500 m\n")
+    mod = physure.load_phs(phs_file)
+
+    assert float(mod.ratio(1.0)) == pytest.approx(4.0)
+
+
+def test_a_result_adds_to_an_ordinary_quantity(tmp_path):
+    # It is made of plain numbers, like every Q_(): the sum is not refused as a unit mismatch.
+    phs_file = tmp_path / "length.phs"
+    phs_file.write_text("fn twice(x: km) = 2 * x\n")
+    mod = physure.load_phs(phs_file)
+
+    result = mod.twice(x=physure.Q_(1.0, "km"))
+
+    assert (result + physure.Q_(500.0, "m")).to(
+        "m"
+    ).magnitude == pytest.approx(2500.0)
+    assert (physure.Q_(500.0, "m") + result).to(
+        "m"
+    ).magnitude == pytest.approx(2500.0)
+
+
+@pytest.mark.parametrize("declared", ["m", "km"])
+def test_the_uncertainty_keeps_its_scale_too(tmp_path, declared):
+    phs_file = tmp_path / "length.phs"
+    phs_file.write_text(f"fn identity(d: {declared}) = d\n")
+    mod = physure.load_phs(phs_file)
+
+    back = mod.identity(d=physure.Q_(2.0, "km", uncertainty=0.1))
+
+    assert back.to("m").magnitude == pytest.approx(2000.0)
+    assert float(back.to("m").std_dev) == pytest.approx(100.0)
 
 
 def test_mixed_positional_and_keyword_arguments(tmp_path):

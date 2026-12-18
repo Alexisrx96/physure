@@ -41,34 +41,45 @@ def _to_core_quantity(value: Any) -> Any:
     own Rust-backed (Monte Carlo/unscented/Gaussian mode) construction -- keeps the dimension
     check intact at the FFI boundary instead of reimplementing it.
 
-    NOTE on a separate, pre-existing `physure-script` bug found while building this bridge
-    (out of scope here -- see the Task 5 report in
-    `docs/superpowers/plans/2026-08-27-phs-foreign-bridge.md`): a `.phs` function parameter
-    declared with a *named/derived/prefixed* unit ("N", "Pa", "bar", "mm", "km", "g", ...)
-    will reject a dimensionally-identical foreign `Quantity` in that same unit, because
-    `bind_param_value` (`physure-script/src/interpreter/expressions.rs`) parses the declared
-    unit with the registry-*expanding* parser while the specific foreign-facing paths this
-    bridge touches -- `parse_unit_expression`, and reconstructing a unit from a domain
-    `CompoundUnit`'s raw `.exponents` (what `_to_core_quantity` itself does, below) -- stay
-    *atomic*/unexpanded. (`physure.units.UnitRegistry.get_unit`, used internally by domain
-    `Quantity` objects like `10 * N`, was independently verified to expand correctly and is
-    NOT implicated.) `RationalUnit::same_dimensions` compares raw symbol keys rather than
-    reduced dimensions.
-    Converting to base SI units before bridging would dodge that mismatch, but was tried and
-    rejected: the resulting core `Quantity` can carry a scale `CompoundUnit.from_rational_unit`
-    (used by `_to_domain_value` below) does not reconstruct, which silently produced a wrong
-    answer instead of the honest `ValueError` this now raises -- worse, per this project's
-    "wrong answer with confident units" rule. A `.phs` function declared entirely in base SI
-    units (kg, m, s, ...) is unaffected and works correctly today.
+    The unit is read by the registry (``UnitRegistry.expand``), the way the interpreter reads
+    the units of its own source. A domain ``CompoundUnit`` is atomic -- symbols with no scale
+    of its own, so ``g`` is ``{g: 1}`` -- while the interpreter holds ``g`` as ``{kg: 1}``
+    worth ``1e-3``, and ``bind_param_value`` refuses a unit whose symbols differ from the
+    declared one's. Expanded, ``5 g`` is what a ``g`` parameter declares and ``5 km`` is
+    converted by an ``m`` one.
     """
     from physure._jit.tracer import _ensure_rational
     from physure.domain.measurement.quantity import Quantity as DomainQuantity
 
     if isinstance(value, DomainQuantity):
-        r_unit = _ensure_rational(value.unit)
+        r_unit = value.system.core_registry.expand(
+            _ensure_rational(value.unit)
+        )
         std_dev = float(value.std_dev or 0.0)
         return _RustCoreQuantity(float(value.magnitude), r_unit, std_dev)
     return value
+
+
+def _domain_unit(registry: Any, unit: Any) -> Any:
+    """The domain unit that the registry expands back to the core ``unit``, or ``None``.
+
+    A domain ``CompoundUnit`` has no scale of its own and the interpreter's units do, so a
+    core unit crosses as a name only when expanding the name gives back that very unit: its
+    own dimensions (a result in base units, how every result crossed before) or the symbols
+    of its name (``g``, ``km/h``, ``degC``). A computed ``6 km*s`` is ``m*s`` worth ``1e3``
+    and has no name at all.
+    """
+    from physure.domain.measurement.units import CompoundUnit
+
+    try:
+        named = registry.parse_atomic(repr(unit)).dimensions
+    except ValueError:
+        named = unit.dimensions
+    for dimensions in (unit.dimensions, named):
+        candidate = CompoundUnit(dimensions)
+        if registry.expand(candidate) == unit:
+            return candidate
+    return None
 
 
 def _to_domain_value(value: Any) -> Any:
@@ -78,11 +89,17 @@ def _to_domain_value(value: Any) -> Any:
     ``physure._core.Quantity`` for a PHS ``Quantity`` result -- it has ``.magnitude``/
     ``.unit`` but no ``.to()``/conversion method at all. The rest of physure-python's public
     API (``Q_()`` and everything built on it) hands out
-    ``physure.domain.measurement.quantity.Quantity``, which does. Promote here via
-    ``CompoundUnit.from_rational_unit``, the library's own documented bridge from a Rust
-    ``RationalUnit`` to the domain unit type, so `load_phs(...).fn(...)` results behave like
-    every other physure Quantity (chainable into further `load_phs` calls, convertible with
-    `.to()`, printable) instead of a second, thinner quantity type.
+    ``physure.domain.measurement.quantity.Quantity``, which does. Promote here, so
+    `load_phs(...).fn(...)` results behave like every other physure Quantity (chainable into
+    further `load_phs` calls, convertible with `.to()`, printable) instead of a second,
+    thinner quantity type.
+
+    The domain unit must stand for the core unit with its scale, and
+    ``CompoundUnit.from_rational_unit`` keeps the dimensions alone: ``2 km`` came back as
+    ``2 m``. A unit that a name expands back to (``_domain_unit``) crosses as that name; any
+    other crosses in its coherent unit
+    (``Quantity.to_coherent``: ``6 km*s`` is ``6000 m*s``), the scale in the magnitude. The
+    result is built from plain numbers, like every ``Q_()``, so it adds to any other quantity.
     """
     if isinstance(value, _RustCoreQuantity):
         from physure.application.context import get_active_system
@@ -91,12 +108,16 @@ def _to_domain_value(value: Any) -> Any:
         )
         from physure.domain.measurement.units import CompoundUnit
 
-        unit = CompoundUnit.from_rational_unit(value.unit)
+        system = get_active_system()
+        unit = _domain_unit(system.core_registry, value.unit)
+        if unit is None:
+            value = value.to_coherent()
+            unit = CompoundUnit.from_rational_unit(value.unit)
         return DomainQuantity(
-            magnitude=value,
+            magnitude=value.magnitude,
             unit=unit,
             uncertainty=value.std_dev,
-            system=get_active_system(),
+            system=system,
         )
     return value
 
