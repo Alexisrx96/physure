@@ -1254,6 +1254,21 @@ impl Quantity {
         self.convert_to(&base)
     }
 
+    /// A spread of `amount` (a standard or an expanded uncertainty) of a measurement like this one, as a quantity of
+    /// its own, in this unit. A temperature point (`degC`, `degF`, or a kelvin that holds a point) has a spread that is
+    /// a difference of two such points, so it is an interval in kelvin: `0.5` on `degC` is `0.5 K`, not the point
+    /// `0.5 degC` (273.65 K), and a point moved by it is a point again (`T - U`, `T + U`).
+    pub fn spread(&self, amount: f64) -> PhysureResult<Quantity> {
+        if !self.unit.is_point() {
+            return Ok(Quantity::new_scalar(amount, 0.0, self.unit.clone(), None, None));
+        }
+        let delta = Quantity::new_scalar(amount, 0.0, self.unit.to_delta(), None, None);
+        let plain = RationalUnit::new_from_dimensions(self.unit.dimensions.iter().cloned());
+        let mut spread = delta.convert_to(&plain)?;
+        spread.unit.temperature = crate::units::TemperatureKind::Interval;
+        Ok(spread)
+    }
+
     pub fn with_uncertainty(mean: f64, std_dev: f64, unit_expr: &str) -> PhysureResult<Self> {
         // `NaN` and infinity used to be read as "no uncertainty" (the quantity came out exact), which is the
         // opposite of what an unknown or unbounded spread says.
