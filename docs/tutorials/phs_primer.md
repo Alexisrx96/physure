@@ -247,3 +247,6 @@ It is reported as a syntax error ("Physure Syntax Error"), so nothing runs.
 `mass velocity` with the `*` left out by accident isn't read as a product — PHS has caught
 exactly the typo that, in a language willing to guess, would have silently multiplied two
 values with no warning at all.
+
+Next, use the [PHS style guide](phs_style.md) to choose units, name measurements
+and check results in your own scripts.

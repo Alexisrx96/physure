@@ -364,6 +364,9 @@ implementation with a test that fails when it drifts.
 
 ### 8. Documentation for users
 
+The [PHS style guide](tutorials/phs_style.md) covers common choices in scripts.
+The test suite checks its examples, including expected errors.
+
 The documentation site is mostly roadmaps and research notes. It needs task guides: an
 uncertainty budget from start to finish, checking a script with `phs check`, freezing a
 configuration for an audit, and using Physure from an agent through `phs mcp`.
