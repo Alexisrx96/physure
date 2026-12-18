@@ -209,7 +209,7 @@ a wrong answer come first.
 - [ ] `fn f(a) = max(a, 1 s); f(2 m)` reports the checker at line 1 and the run at line 2 for one problem, the same class as the cascade item above (found reviewing the unit holes).
 #### PHS: command line, language server and guide
 
-- [ ] `phs transpile --target <anything unknown>` silently transpiles to Rust: `phs transpile a.phs --target foo -o x.out` prints `Transpiled 'a.phs' -> 'x.out' (Rust target)` and exits 0 (`transpile_target` in `physure-cli/src/main.rs`, `(Some(_), _) => Target::Rust`; the help now says "any other value is read as rust"). Expected: exit 2 with "unknown target 'foo', expected rust, python, java, js, ts". `py`, `javascript` and `typescript` are accepted aliases the help does not list (reports C and F2; reproduced 2026-12-09).
+- [ ] `phs transpile --target <anything unknown>` silently transpiles to Rust: `phs transpile a.phs --target foo -o x.out` prints `Transpiled 'a.phs' -> 'x.out' (Rust target)` and exits 0 (`transpile_target` in `physure-cli/src/main.rs`, `(Some(_), _) => Target::Rust`; the help now says "any other value is read as rust"). Expected: exit 2 with "unknown target 'foo', expected rust, python, java, js, ts". `py`, `javascript` and `typescript` are accepted aliases the help does not list (reports C and F2; reproduced 2026-12-09). Re-run 2026-12-18 on the code generation line: `--static` refuses it (`unknown target 'foo'`, commit `aefe5c22`), while the default mode and `--legacy` still read it as rust.
 - [ ] `phs <subcommand> --help` prints the global help, never the subcommand's usage (`phs eval --help`, and the same for `check`, `unit`, `export`, `debug`, `pack`, `serve`, `new-plugin`): `--help` is caught first by `run_flag_command`. Expected: the usage line the subcommand prints on misuse (`usage: phs eval <file.phs|-> [--seed N] [--timeout-ms N]`). The global help lists `check`, `eval`, `unit`, `mcp` and `new-plugin` now; `register-protocol`, `--daemon` and `serve -p` are named only in `physure-cli/README.md` (reports C and F2; `eval --help` reproduced 2026-12-09).
 - [ ] The language server reports a stale version: `physure-lsp/src/main.rs:52` has `version: Some("0.2.1".to_string())` in `server_info` while the crate is 0.5.0 (`phs mcp` reports `CARGO_PKG_VERSION`). Fix: `env!("CARGO_PKG_VERSION")` (report F2; read in code 2026-12-09).
 - [ ] The hover and completion text of the language server lists the domains and core functions from hand-typed strings that have drifted: the hover for `core` omits `sec`, `csc`, `cot`, `erf`, `dof`, `coverage_factor`, `expanded`, `from_samples`, `approx`, `assert`, `sigma`, `uncertainty` and `parallel_map` (all in `reserved::CORE_FUNCTIONS`, `physure-script/src/reserved.rs:41`); the ones for `calc` and `array` omit `series`, `taylor`, `dsolve`, `laplace`, `inv_laplace`, `inverse_laplace` and `sym_*`; and it points at `use dof from calc`, which is refused. Build the strings from `physure_script::builtins::domain_members(..)` and `CORE_FUNCTIONS`, as the completion for `use` already does (report F2; from the audit, not re-run).
@@ -217,11 +217,12 @@ a wrong answer come first.
 
 #### Code generators and compiled exports
 
-- [ ] The code generators write a unit literal only for the first unit of a compound written after an expression: `(x) kg m/s^2` becomes `x * Q_(1.0, "kg") * m / s ** 2.0` in Python, with `m` and `s` bare identifiers in every target, which do not run (older than T5; found reviewing T5).
+- [ ] The code generators write a unit literal only for the first unit of a compound written after an expression: `(x) kg m/s^2` becomes `x * Q_(1.0, "kg") * m / s ** 2.0` in Python, with `m` and `s` bare identifiers in every target, which do not run (older than T5; found reviewing T5). Re-run 2026-12-18 on the code generation line: the default translation refuses it (`Python static translation: line 2: unbound name 'm'`), and `--legacy` still writes the bare identifiers.
 - [ ] The Python transpile prelude defines `def vector(*args): return list(args)` (`codegen/python.rs`), which accepts a mixed vector; the `max`, `min` and `vector` of the other generators were not compared with the interpreter's (found reviewing the unit holes).
 - [ ] The Rust target emits `.powf(Quantity::new(..).unwrap())` for a non-integer exponent (`x ^ 0.5`), but `powf` takes an `f64`: the generated Rust does not compile (found fixing T15).
 - [ ] A Bool prints `true`/`false` in the generated JavaScript, where the interpreter prints `True`/`False`.
 - [ ] `phs export --native` copies the library from `<crate>/target/release`, so it fails when `CARGO_TARGET_DIR` is set (found fixing T15).
+- [ ] The generated-code quality workflow (`.github/workflows/codegen-quality.yml`) runs on demand only (`workflow_dispatch`) and has never run on GitHub, so its matrix of five source jobs and twelve runtime jobs is unproven there. Done when one full run is clean and reviewed for all five targets, change-triggered runs are enabled for the parser, the emitters, the CLI, the bindings, the package declarations, the fixtures and the policies, and `codegen/contract` is a required check (README, "Reading and promoting the contract").
 
 #### Bindings
 
@@ -467,6 +468,9 @@ Parked on purpose. They stay in the sub-roadmaps as designs.
 - An unbound name is an error, not its own text, and the audit's findings T1 to T21 are closed
   except T14 (0.5.0).
 - `sec`, `csc`, `cot` and `erf` exist at run time and are reserved names (0.5.0).
+- Code generation in five targets (Rust, Python, Java, JavaScript, TypeScript): `phs transpile` translates a script
+  without running it, `--static --function` exports a callable, and an on-demand workflow checks the generated code
+  against the packaged runtimes (unreleased).
 
 **Reproducibility**
 
