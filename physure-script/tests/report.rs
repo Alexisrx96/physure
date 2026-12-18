@@ -301,6 +301,16 @@ fn describe_unit_answers_what_the_core_knows() {
 }
 
 #[test]
+fn describe_unit_says_why_a_unit_cannot_be_read() {
+    // the parser read the text and refused it: that is not an unknown unit
+    let message = describe_unit("m^(1/0)").unwrap_err();
+    assert!(message.contains("'m^(1/0)'") && message.contains("denominator"), "{message}");
+    assert!(!message.contains("unknown unit"), "{message}");
+    let message = describe_unit("m^9223372036854775807 * m").unwrap_err();
+    assert!(message.contains("exponent"), "{message}");
+}
+
+#[test]
 fn convert_gives_the_value_unit_and_dimension() {
     use physure_script::report::convert;
     let metres = convert(2.5, "km", "m").unwrap();
