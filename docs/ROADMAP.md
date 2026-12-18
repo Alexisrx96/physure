@@ -287,9 +287,20 @@ the crucible's gate passing its cases on the published build.
 
 - [x] Comparison, `assert` and `approx_eq` collapse values whose canonical magnitude is out of range: `1e307 km < 2e307 km` was `false`, `1e-310 fm == 2e-310 fm` was `true` (finding F-0002, 22 cases; 0.5.1).
 - [ ] Uncertainty range loss: the standard uncertainty of `1e-200`-scale or `1e200`-scale quantities is `0` or `inf`, and independent ratios understate it by about 29% (cases `mechanics.uncertainty-*`, `squared-uncertainty-*`, `scaled-*`, `independent-ratio-*`, `shared-ratio-extreme`). Done when those cases pass.
-- [ ] A unit string with a zero rational denominator (`m^(1/0)`) and a dimension exponent that overflows (`num-rational`) panic where they should be errors (6 cases `mechanics.unit-parser-*`, `dimension-exponent-*`). Done when they are errors.
-- [ ] `0 m^-1`-style powers (`0^-1`, `0^-0.5`) answer an infinite quantity where a domain error is expected, and the sum of two levels goes through linear ratios: `3200 dB + 3200 dB` is `inf`, `-4000 dB + -4000 dB` is a domain error, and a subnormal case is off in the fifth digit (`mechanics.zero-negative-*`, `waves.decibel-sum-*`). Done when they raise or answer to the level's own precision.
+- [x] A unit string with a zero rational denominator (`m^(1/0)`) and a dimension exponent that overflows (`num-rational`) panic where they should be errors (6 cases `mechanics.unit-parser-*`, `dimension-exponent-*`; unreleased).
+- [x] `0 m^-1`-style powers (`0^-1`, `0^-0.5`) answered an infinite quantity where a domain error is expected (2 cases `mechanics.zero-negative-*`; unreleased).
+- [ ] The sum of two levels goes through linear ratios: `3200 dB + 3200 dB` is `inf`, `-4000 dB + -4000 dB` is a domain error, and a subnormal case is off in the fifth digit (`waves.decibel-sum-*`). Done when they raise or answer to the level's own precision.
+- [x] A decimal exponent in parentheses (`m^(0.5)`, `m^(1.5)`, `m^(1/0.5)`) lost its denominator, an exponent that is no finite fraction (`(2 m)^1e30`) dropped the unit, and the static checker panicked on a dimension exponent that does not fit in 64 bits (found while fixing the rows above, not crucible cases; unreleased).
+- [ ] An exponent from a decimal that has no short fraction (`x^(1/3.7)`) becomes a fraction with a 15-digit denominator, and a correct round trip through it is refused (`(2 m)^(1/3.7)` raised to `3.7` is `m^(5667795449411929/5667795449411930)`, and `=> m` answers `Unit mismatch: expected 'm^(5667795449411929/5667795449411930)', got 'm'`). Needs a design (snap to a short fraction within the input's own precision) before code.
 - [ ] Experimental, non-blocking: `Hz^2/Hz` becomes `rad/s`, trigonometry of whole turns loses accuracy (`waves.*-whole-turns-*`), and kinetic energy and a vector norm overflow in an order of operations that does not (16 cases). Each needs a decision first.
+
+#### Crucible findings, PHS surface
+
+The rows above count the Rust consumers only. The gate report of the 0.5.1 build (2026-12-10) fails 163 cases (92 conformance, 71 experimental): 38 on the Rust surface and 125 on the PHS surface (70 conformance, 55 experimental), and no case fails on both. The PHS conformance cases by family, each a row to close with its own pull request:
+
+- [ ] The spread of a temperature point is read as a point: `sigma(20 +/- 0.5 dof 2 degC) => K` is `273.65 K`, not the interval `0.5 K`; the same for `expanded`, a Type A standard error and Fahrenheit (9 cases `statistics.celsius-*`, `fahrenheit-*`, `exact-celsius-*`).
+- [ ] The symbolic engine makes an undefined expression finite (`simplify("1/0")` is `1`, `deriv("1/0", "x")` is `0`, `simplify("exp(ln(-1))")` is `-1`) and `substitute` replaces text inside names (33 cases `symbolic.*`, 7 of them `substitute-*`).
+- [ ] The other 28 conformance cases (statistics 11, math 4, thermodynamics 4, arrays 3, fluids 2, metrology 2, mechanics 1, thermal systems 1) and the 55 experimental ones are not triaged yet: each family needs a reproduction and a cause before it becomes a row.
 
 ---
 

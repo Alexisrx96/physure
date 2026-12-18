@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Upgrading from 0.5.1.** A unit written with a decimal exponent in parentheses is the fraction it says: `m^(0.5)` is the square root of a metre (0.5.1 read it as `m`) and `m^(1.5)` is `m^(3/2)` (0.5.1 read it as `m^3`). A unit with a zero denominator or with an exponent that does not fit in 64 bits is an error where 0.5.1 panicked, and `0 m` to a negative power is a domain error where it answered an infinite quantity.
+
+### Fixed
+
+- **A decimal exponent in parentheses lost its denominator** (commit `c3a7641d`): `m^(0.5)` was `m`, `m^(1.5)` was `m^3`, `m^(1.5/2)` was `m^(3/2)` and `m^(1/0.5)` was `m`.
+- **A zero denominator in a unit exponent panicked** (commit `c3a7641d`; crucible cases `mechanics.unit-parser-*`): `m^(1/0)` is now a parse error, and so is an exponent quotient that does not fit in 64 bits.
+- **A dimension exponent that overflows 64 bits went through unchecked arithmetic** (commit `cd2f89e8`; crucible cases `mechanics.dimension-exponent-*`): a panic in debug builds and a silent wrap-around in release builds. The unit algebra is checked and the result is a domain error. `RationalUnit::try_mul`, `try_div` and `try_pow` are new; `mul`, `div` and `pow` now panic with the reason instead of wrapping.
+- **An exponent that is no finite fraction dropped the unit** (commit `fdcb6b14`): `(2 m)^1e30` and `(2 m)^inf` answered a bare `inf`; they are domain errors.
+- **`0 m^-1` answered an infinite quantity** (commit `9c8e9b3b`; crucible cases `mechanics.zero-negative-*`): zero to a negative power is a domain error. The integral of `x^(-2)` over `[-1, 1]` was refused before and still is; its message now names the cause at the node `x = 0`.
+- **The static checker panicked on a dimension exponent that does not fit in 64 bits** (commit `74b4cd78`): `x = 1 m^9223372036854775807` followed by `x * 1 m` panicked in the checker that `phs eval`, `phs check` and the language server run, and `phs eval` then waited out its sandbox deadline. The checker now says nothing about such a product and the interpreter refuses it with the domain error above.
+
 ## [0.5.1] - 2026-12-14
 
 **Tags:** `v0.5.1`, `core-v0.5.1`, `java-v0.5.1`, `wasm-v0.5.1`
