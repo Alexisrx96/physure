@@ -51,13 +51,13 @@ Each of these was run on 0.5.0 and is a first deliverable of Phase 2 or 3.
 * `expand("(x+1)^2")` is `(1 + x)^2`: `expand` is an alias of `simplify` and multiplies nothing out.
 * `sym_eigenvalues` of a 3x3 matrix is refused; `dsolve("y'' + y = sin(x)","y","x")` and `dsolve("y' = y^2 + x","y","x")` are refused.
 
-### 1.4. Open defect: a division by a numeric zero is dropped
-This is a defect of the shipped code, not a design choice, and nothing below is fixed yet. In `physure-script/src/symbolic/ast.rs` (`collect_mul_powers`, around lines 372-377) a numeric `0` raised to a negative exponent is skipped, so the denominator disappears:
-* `simplify("1/0")` is `1` and `simplify("x/0")` is `x`.
-* `substitute("5/x","x",0)` is `5`, although `substitute("x^(-1)","x",0)` is correctly `inf`.
-* A series about a pole is a wrong finite polynomial instead of a refusal: `series("1/x","x",0,3)` is `x^2/2 + x^3/6 - 1 * x + 1`, and `series("sqrt(x)","x",0,2)` is `(-1 * x^2)/2 + x`. Only `series("ln(x)","x",0,2)` leaves the undefined coefficient (`ln(0)`) in the result.
+### 1.4. A division by a numeric zero is left as written
+In 0.5.1 `collect_mul_powers` (`physure-script/src/symbolic/ast.rs`) skipped a numeric `0` raised to a negative exponent, so the denominator disappeared: `simplify("1/0")` was `1`, `simplify("x/0")` was `x`, `substitute("5/x","x",0)` was `5` and `series("1/x","x",0,3)` was the finite polynomial `x^2/2 + x^3/6 - 1 * x + 1`. That broke the rule that a wrong confident answer is worse than an error. An expression that divides by an exact zero, or has zero to a negative power, is now undefined, and every rewrite leaves it as written (unreleased):
+* `simplify("1/0")` is `1/0`, `simplify("x/0")` is `x/0`, `simplify("0/0")` is `0/0`, `deriv("1/0","x")` is `0/0` and `substitute("5/x","x",0)` is `5/0`.
+* `exp(ln(a))` is `a` only where `a` is not a number at most zero: `simplify("exp(ln(-1))")` stays as written, where it was `-1`.
+* A series about a pole carries its undefined coefficients, as `series("ln(x)","x",0,2)` always did: `series("1/x","x",0,3)` is `1/0 - 1/0 * x + (0/0 * x^2)/2 + (0/0 * x^3)/6`.
 
-This breaks the rule that a wrong confident answer is worse than an error. The expected behaviour is an error (or `inf`) for a zero denominator and a refusal of a series about a pole until the Laurent path exists.
+Still open: an undefined expression is kept, not refused. A program that goes on with it numerically does not fail (the crucible expects a controlled error for the series above, used numerically, and for `solve("x/0=1","x")`, which answers `0.0`), and a series about a pole is not refused until the Laurent path exists. Keeping the expression follows the crucible's contract for these cases, a returned value that is not the finite answer.
 
 ---
 
