@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A [PHS style guide](docs/tutorials/phs_style.md) with examples that the test suite runs.
 - **`Quantity::to_coherent`** (commit `25450b73`; `Quantity.to_coherent()` of `physure._core`, commit `6735314e`): the quantity in the coherent unit of its dimensions, with no scale, no zero point and no level. `2 km` is `2000 m`, `36 km/h` is `10 m/s` and `20 degC` is `293.15 K`, with the standard deviation scaled alongside. It is for a host that keeps its units as plain symbols and has no symbol for a scale of its own, as Python's `CompoundUnit` does.
 - **`Quantity::spread`** (commit `3a8f3e3b`): the spread of a measurement (a standard or an expanded uncertainty) as a quantity of its own. A temperature point's spread is an interval in kelvin, `0.5` on `degC` is `0.5 K`, and a point moved by it is a point again; any other quantity keeps its unit, scale included.
 

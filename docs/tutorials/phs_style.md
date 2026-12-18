@@ -187,3 +187,40 @@ PHS check the arguments, while `///` comments explain what the inputs and result
 fn kinetic_energy(mass: kg, speed: m/s) = 0.5 * mass * speed^2
 assert(kinetic_energy(2 kg, 3 m/s) == 9 J, "Energy of the test mass")
 ```
+
+## Layout and naming
+
+**Proposal for review.** These conventions are suggestions for shared scripts.
+
+- Use `snake_case` for variables and functions. Keep units on values and use catalog
+  names such as `speed_of_light_in_vacuum` for constants.
+- Open with a comment explaining the calculation and its audience. Put explicit
+  imports first when needed. Separate inputs, calculations, checks and results
+  with blank lines. Keep one statement per line and lines under 100 characters.
+- Write `fn`, annotate every parameter with its unit and document it with `///`,
+  `@param` and `@returns`. Add `@requires` when a message can explain a precondition.
+- Check known results with a descriptive assertion. Give the tolerance the same
+  unit as the result and choose it to match the precision of the reference value.
+- Convert with `=>` at the end so the reader sees the requested unit.
+
+For example, the pulse travels twice the distance to the reflector. The check uses
+a reference time rounded to nine decimal places in microseconds.
+
+<!-- phs-example: good -->
+```phs
+# Estimate the round-trip time of a light pulse for the optics lab.
+
+/// Return the round-trip time in vacuum.
+/// @param distance One-way distance to the reflector
+/// @returns Elapsed time in seconds
+@requires(distance > 0 m, "Reflector must be beyond the source")
+fn round_trip(distance: m) = 2 * distance / speed_of_light_in_vacuum
+
+path_length = 150 m
+
+elapsed = round_trip(path_length)
+
+assert(abs(elapsed - 1.000692286 us) < 1e-9 us, "Check the round-trip time")
+
+elapsed => us
+```
