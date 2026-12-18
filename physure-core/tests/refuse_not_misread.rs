@@ -2,7 +2,7 @@
 //! (crucible: `mechanics.unit-parser-*`, `dimension-exponent-*`, `zero-negative-*`), and an exponent written as a
 //! decimal in parentheses means what it says.
 
-use physure_core::error::PhysureResult;
+use physure_core::error::{PhysureError, PhysureResult};
 use physure_core::quantity::Quantity;
 use physure_core::units::Parser;
 use physure_core::RationalUnit;
@@ -123,4 +123,22 @@ fn an_exponent_that_is_no_finite_fraction_is_refused_for_a_unit() {
 fn a_dimensionless_base_keeps_its_old_behaviour() {
     let one = Quantity::new_scalar(1.0, 0.0, RationalUnit::dimensionless(), None, None);
     assert!(one.pow(1e30).is_ok());
+}
+
+#[test]
+fn zero_to_a_negative_power_is_a_domain_error() {
+    for exponent in [-1.0, -0.5, -2.0] {
+        match q(0.0, "m").pow(exponent) {
+            Err(PhysureError::DomainError(_)) => {}
+            Err(other) => panic!("{exponent}: expected a domain error, got {other}"),
+            Ok(_) => panic!("{exponent}: 0 m to a negative power must be refused"),
+        }
+    }
+}
+
+#[test]
+fn zero_to_a_positive_power_is_still_zero() {
+    let zero = q(0.0, "m").pow(2.0).unwrap();
+    assert_eq!(zero.value.mean(), 0.0);
+    assert_eq!(zero.unit.dimensions_map()["m"], (2, 1));
 }

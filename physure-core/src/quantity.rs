@@ -529,6 +529,10 @@ impl Quantity {
                 "{m}^{exponent} cannot be computed for a negative base with a non-integer exponent"
             )));
         }
+        // Zero has no negative power (`0^-1` is `1/0`); it used to come back as an infinite quantity.
+        if m == 0.0 && exponent < 0.0 {
+            return Err(PhysureError::DomainError(format!("{m}^{exponent} is undefined: zero has no negative power")));
+        }
         // An exponent that is no finite fraction (`inf`, NaN, `1e30`) cannot be applied to a unit. Reading it as zero
         // dropped the unit (`(2 m)^1e30` was a bare `inf`); a base without dimensions has none to drop.
         let exp_r = match Rational64::from_f64(exponent) {
