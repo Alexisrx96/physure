@@ -32,6 +32,7 @@ that the distance came from a measurement in kilometres.
 ```phs
 distance = 5 km => m
 assert(distance == 5000 m, "Five kilometres in metres")
+assert(format(distance, ".0f") == "5000 m", "Display the distance in metres")
 ```
 
 This also runs, but the reader has to infer what the factor of 1000 represents.
@@ -147,13 +148,14 @@ join two complete comparisons with `and`.
 ```phs
 x = (2 ^ 3) ^ 2
 assert(x == 64, "Square the cube")
+assert(2 ^ (3 ^ 2) == 512, "Evaluate the inner power first")
 assert(60 < x and x < 70, "Within the target range")
 ```
 
 PHS reports a parse error at the second `^` here. Write `(2 ^ 3) ^ 2` for 64
 or `2 ^ (3 ^ 2)` for 512.
 
-<!-- phs-example: run-error expected EOI -->
+<!-- phs-example: parse-error-at ^ 2 -->
 ```phs
 x = 2 ^ 3 ^ 2
 ```
@@ -184,7 +186,9 @@ deviation above it. The result is a temperature point on the original scale.
 temperature = 20 +/- 0.5 dof 2 degC
 upper = temperature + sigma(temperature)
 assert(sigma(temperature) == 0.5 K, "The spread is a half-kelvin interval")
+assert(format(sigma(temperature), ".1f") == "0.5 K", "Report the interval in kelvin")
 assert(upper == 20.5 degC, "One standard deviation above the reading")
+assert(format(upper, ".1f") == "20.5 ± 0.5 degC", "Keep the reading on the Celsius scale")
 ```
 
 ## Declare parameter units and document the function
