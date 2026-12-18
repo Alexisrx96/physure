@@ -32,6 +32,7 @@
 use crate::ast::{AssignmentNode, BinaryOp, Expr, FunctionDefNode, ImportNode, ImportSpecifier, Program, QuantityNode, Statement};
 use crate::interpreter::helpers::strip_unit_comment;
 use num_rational::Rational64;
+use num_traits::{CheckedAdd, CheckedMul};
 use physure_core::error::PhysureResult;
 use physure_core::units::{formula_text, UnitKind, UnitRegistry};
 use std::cell::RefCell;
@@ -183,19 +184,22 @@ impl Dim {
         without_angle(self) == without_angle(other)
     }
 
-    fn combine(&self, other: &Dim, sign: i64) -> Dim {
+    /// The dimension of a product (`sign` 1) or a quotient (-1), or `None` when an exponent of it does not fit in a
+    /// 64-bit fraction: the unit algebra of the core refuses that, and the checker leaves it to the interpreter.
+    fn combine(&self, other: &Dim, sign: i64) -> Option<Dim> {
         let mut exps = self.exps.clone();
         for (symbol, power) in &other.exps {
             let entry = exps.entry(symbol.clone()).or_insert_with(|| Rational64::from_integer(0));
-            *entry += *power * Rational64::from_integer(sign);
+            *entry = entry.checked_add(&power.checked_mul(&Rational64::from_integer(sign))?)?;
         }
         exps.retain(|_, power| *power != Rational64::from_integer(0));
-        Dim { exps, ..Dim::default() }
+        Some(Dim { exps, ..Dim::default() })
     }
 
-    fn pow(&self, power: Rational64) -> Dim {
-        let exps = self.exps.iter().map(|(symbol, p)| (symbol.clone(), *p * power)).collect();
-        Dim { exps, ..Dim::default() }
+    /// This dimension raised to `power`, or `None` when an exponent of it does not fit in a 64-bit fraction.
+    fn pow(&self, power: Rational64) -> Option<Dim> {
+        let exps = self.exps.iter().map(|(symbol, p)| Some((symbol.clone(), p.checked_mul(&power)?))).collect::<Option<_>>()?;
+        Some(Dim { exps, ..Dim::default() })
     }
 
     /// Dimensionless, or an angle: what `sin`, `cos`, `tan`, `exp`, `ln` and `log` take.
@@ -817,7 +821,7 @@ impl<'a> Checker<'a> {
             return Ty::Unknown;
         }
         let sign = if op == BinaryOp::Mul { 1 } else { -1 };
-        let mut result = a.combine(b, sign);
+        let Some(mut result) = a.combine(b, sign) else { return Ty::Unknown };
         result.constant = match (a.constant, b.constant) {
             (Some(x), Some(y)) if op == BinaryOp::Mul => Some(x * y),
             (Some(x), Some(y)) if y != 0.0 => Some(x / y),
@@ -837,7 +841,7 @@ impl<'a> Checker<'a> {
         }
         match b.constant.and_then(as_rational) {
             Some(power) => {
-                let mut result = a.pow(power);
+                let Some(mut result) = a.pow(power) else { return Ty::Unknown };
                 result.constant = a.constant.map(|x| x.powf(*power.numer() as f64 / *power.denom() as f64));
                 Ty::Qty(result)
             }
@@ -1118,7 +1122,7 @@ fn only_quantity(args: &[Ty]) -> Option<Dim> {
 fn dimension_function(name: &str, args: &[Ty]) -> Ty {
     match name {
         "sqrt" => match only_quantity(args) {
-            Some(dim) => Ty::Qty(Dim { point: false, ..dim.pow(Rational64::new(1, 2)) }),
+            Some(dim) => dim.pow(Rational64::new(1, 2)).map_or(Ty::Unknown, |root| Ty::Qty(Dim { point: false, ..root })),
             None => Ty::Unknown,
         },
         // a count of degrees of freedom and a coverage factor are plain numbers; an expanded
