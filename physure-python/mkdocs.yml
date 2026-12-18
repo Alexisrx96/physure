@@ -56,6 +56,7 @@ nav:
   - Home: index.md
   - Tutorials:
       - PHS Primer: tutorials/phs_primer.md
+      - PHS Style Guide: tutorials/phs_style.md
       - Best Practices: tutorials/01_best_practices.ipynb
       - JAX Integration: tutorials/jax_tutorial.ipynb
   - Guides:
