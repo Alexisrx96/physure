@@ -245,7 +245,7 @@ def test_the_end_gauge_of_the_guide_in_python():
 
 
 def test_the_python_target_of_phs_runs_the_same_example():
-    """`docs/tutorials/dof_example.phs` transpiled to Python and executed gives the Guide's numbers."""
+    """`docs/tutorials/dof_example.phs` transpiled to Python and executed gives the Guide's numbers (the generated names are PEP 8: `U95` is `u95`)."""
     source = (REPO / "docs" / "tutorials" / "dof_example.phs").read_text(
         encoding="utf-8"
     )
@@ -256,8 +256,8 @@ def test_the_python_target_of_phs_runs_the_same_example():
     exec(compile(code, "dof_example.py", "exec"), namespace)
     assert close(namespace["nu_eff"], 16.751_895_334_905_974)
     assert close(namespace["k95"], 2.119_905_299_221_254_6)
-    assert close(namespace["U95"].magnitude, 67.124_395_567_715_7)
-    assert close(namespace["U99"].magnitude, 92.483_235_483_489_64)
+    assert close(namespace["u95"].magnitude, 67.124_395_567_715_7)
+    assert close(namespace["u99"].magnitude, 92.483_235_483_489_64)
 
 
 def test_a_conversion_restates_the_same_measurement_and_does_not_make_a_new_one():
