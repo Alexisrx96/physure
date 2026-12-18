@@ -52,3 +52,60 @@ fn an_exponent_quotient_that_does_not_fit_is_an_error() {
     let message = refusal(Parser::parse_expression("m^(9223372036854775807/0.1)"));
     assert!(message.contains("out of range"), "{message}");
 }
+
+fn q(mean: f64, unit: &str) -> Quantity {
+    Quantity::new(mean, unit).unwrap()
+}
+
+#[test]
+fn a_power_whose_exponent_overflows_is_an_error() {
+    // each of these units is fine as written; its cube does not fit in a 64-bit exponent
+    for text in ["m^9223372036854775807", "m^-9223372036854775807", "m^4611686018427387904"] {
+        let message = refusal(q(1.0, text).pow(3.0));
+        assert!(message.contains("exponent"), "{text}: {message}");
+    }
+}
+
+#[test]
+fn a_product_or_quotient_whose_exponent_overflows_is_an_error() {
+    let big = q(1.0, "m^9223372036854775807");
+    let inverse = q(1.0, "m^-9223372036854775807");
+    assert!(refusal(big.mul(&big)).contains("exponent"));
+    assert!(refusal(big.div(&inverse)).contains("exponent"));
+    // the same inside one unit text
+    assert!(refusal(Quantity::new(1.0, "m^9223372036854775807 * m")).contains("exponent"));
+    assert!(refusal(Quantity::new(1.0, "m^-9223372036854775807 / m^2")).contains("exponent"));
+}
+
+#[test]
+fn ordinary_powers_products_and_quotients_are_unchanged() {
+    let volume = q(2.0, "m").pow(3.0).unwrap();
+    assert_eq!(volume.unit.dimensions_map()["m"], (3, 1));
+    assert_eq!(volume.value.mean(), 8.0);
+    let side = q(4.0, "m^2").pow(0.5).unwrap();
+    assert_eq!(side.unit.dimensions_map()["m"], (1, 1));
+    let speed = q(6.0, "m").div(&q(2.0, "s")).unwrap();
+    assert_eq!(speed.unit.dimensions_map()["s"], (-1, 1));
+    assert_eq!(speed.value.mean(), 3.0);
+}
+
+#[test]
+fn nothing_at_the_edge_of_i64_panics() {
+    let edge = [
+        "m^9223372036854775807",
+        "m^-9223372036854775807",
+        "m^-9223372036854775807 / m", // an exponent of exactly i64::MIN, which fits
+        "m^4611686018427387904",
+        "m^(1/9223372036854775807)",
+        "m^(9223372036854775807/9223372036854775806)",
+    ];
+    for text in edge {
+        if let Ok(x) = Quantity::new(1.0, text) {
+            let _ = x.unit.__repr__();
+            let _ = x.pow(-1.0);
+            let _ = x.pow(0.5);
+            let _ = x.mul(&x);
+            let _ = x.div(&x);
+        }
+    }
+}

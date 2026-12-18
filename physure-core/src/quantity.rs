@@ -499,7 +499,7 @@ impl Quantity {
             return self.scale_or_absolute(other, false);
         }
         let new_value = self.value.propagate_mul(&other.value)?;
-        let new_unit = self.unit.mul(&other.unit);
+        let new_unit = self.unit.try_mul(&other.unit)?;
         RationalUnit::refuse_logarithmic_compound(&[&self.unit, &other.unit], &new_unit)?;
         Ok(Quantity { value: new_value, unit: new_unit })
     }
@@ -509,7 +509,7 @@ impl Quantity {
             return self.scale_or_absolute(other, true);
         }
         let new_value = self.value.propagate_div(&other.value)?;
-        let new_unit = self.unit.div(&other.unit);
+        let new_unit = self.unit.try_div(&other.unit)?;
         RationalUnit::refuse_logarithmic_compound(&[&self.unit, &other.unit], &new_unit)?;
         Ok(Quantity { value: new_value, unit: new_unit })
     }
@@ -531,7 +531,7 @@ impl Quantity {
         }
         let exp_r = Rational64::from_f64(exponent).unwrap_or(Rational64::new(0, 1));
         let new_value = self.value.propagate_pow(exponent)?;
-        let new_unit = self.unit.pow(exp_r);
+        let new_unit = self.unit.try_pow(exp_r)?;
         RationalUnit::refuse_logarithmic_compound(&[&self.unit], &new_unit)?;
         Ok(Quantity { value: new_value, unit: new_unit })
     }

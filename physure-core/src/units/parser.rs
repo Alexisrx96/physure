@@ -155,19 +155,19 @@ impl<'a> Parser<'a> {
     }
 
     fn product(left: &RationalUnit, right: &RationalUnit) -> PhysureResult<RationalUnit> {
-        let result = left.mul(right);
+        let result = left.try_mul(right)?;
         RationalUnit::refuse_logarithmic_compound(&[left, right], &result)?;
         Ok(result)
     }
 
     fn quotient(left: &RationalUnit, right: &RationalUnit) -> PhysureResult<RationalUnit> {
-        let result = left.div(right);
+        let result = left.try_div(right)?;
         RationalUnit::refuse_logarithmic_compound(&[left, right], &result)?;
         Ok(result)
     }
 
     fn power(base: &RationalUnit, exponent: Rational64) -> PhysureResult<RationalUnit> {
-        let result = base.pow(exponent);
+        let result = base.try_pow(exponent)?;
         RationalUnit::refuse_logarithmic_compound(&[base], &result)?;
         Ok(result)
     }
