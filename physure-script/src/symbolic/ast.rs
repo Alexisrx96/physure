@@ -183,13 +183,37 @@ impl Node {
                 let su = u.simplify();
                 match su {
                     Node::Number(n) if n == 0.0 => Node::Number(1.0),
-                    Node::Ln(inner) => *inner,
+                    // `exp(ln(a))` is `a` only where `ln(a)` exists: a number that is not positive has no logarithm
+                    Node::Ln(inner) if !matches!(*inner, Node::Number(n) if n <= 0.0) => *inner,
                     _ => Node::Exp(Box::new(su)),
                 }
             },
         };
         fold_numeric_unary(simplified)
     }
+
+    /// Whether this expression divides by an exact zero somewhere (`1/0`, `0^-1`): it is undefined, so no rewrite
+    /// that assumes a defined value applies to it. Ask it of a simplified tree, where `x - x` has become `0`.
+    pub fn has_zero_denominator(&self) -> bool {
+        match self {
+            Node::Number(_) | Node::Symbol(_) | Node::Quantity(..) => false,
+            Node::Div(a, b) => {
+                matches!(**b, Node::Number(d) if d == 0.0) || a.has_zero_denominator() || b.has_zero_denominator()
+            }
+            Node::Pow(a, b) => zero_to_negative(a, b) || a.has_zero_denominator() || b.has_zero_denominator(),
+            Node::Add(terms) | Node::Mul(terms) => terms.iter().any(Node::has_zero_denominator),
+            Node::Sub(a, b) | Node::Equation(a, b) => a.has_zero_denominator() || b.has_zero_denominator(),
+            Node::Sin(u) | Node::Cos(u) | Node::Tan(u) | Node::Cot(u) | Node::Sec(u) | Node::Csc(u) |
+            Node::Arcsin(u) | Node::Arccos(u) | Node::Arctan(u) | Node::Arccot(u) | Node::Arcsec(u) | Node::Arccsc(u) |
+            Node::Sinh(u) | Node::Cosh(u) | Node::Tanh(u) | Node::Coth(u) | Node::Sech(u) | Node::Csch(u) |
+            Node::Ln(u) | Node::Exp(u) | Node::Abs(u) | Node::Sqrt(u) | Node::Integral(u, _) => u.has_zero_denominator(),
+        }
+    }
+}
+
+/// Zero to a negative power, a division by zero in disguise.
+fn zero_to_negative(base: &Node, exp: &Node) -> bool {
+    matches!((base, exp), (Node::Number(b), Node::Number(e)) if *b == 0.0 && *e < 0.0)
 }
 
 fn as_number(node: &Node) -> Option<f64> {
@@ -296,6 +320,9 @@ fn scaled_term(t: Node, count: f64) -> Node {
 
 fn simplify_add(terms: Vec<Node>) -> Node {
     let flat = flatten_add(terms);
+    if flat.iter().any(Node::has_zero_denominator) {
+        return Node::Add(flat);
+    }
     let mut const_sum = 0.0;
     let mut rest: Vec<Node> = Vec::new();
     for t in flat {
@@ -346,6 +373,9 @@ fn extract_coeff(t: Node) -> (f64, Node) {
 }
 
 fn simplify_sub(a: Node, b: Node) -> Node {
+    if a.has_zero_denominator() || b.has_zero_denominator() {
+        return Node::Sub(Box::new(a), Box::new(b));
+    }
     if a == b {
         return Node::Number(0.0);
     }
@@ -476,6 +506,9 @@ fn reconstruct_from_powers(const_prod: f64, powers: Vec<(Node, f64)>) -> Node {
 
 fn simplify_mul(factors: Vec<Node>) -> Node {
     let flat = flatten_mul(factors);
+    if flat.iter().any(Node::has_zero_denominator) {
+        return Node::Mul(flat);
+    }
     let mut const_prod = 1.0;
     let mut powers: Vec<(Node, f64)> = Vec::new();
     collect_mul_powers(flat, 1.0, &mut const_prod, &mut powers);
@@ -483,6 +516,10 @@ fn simplify_mul(factors: Vec<Node>) -> Node {
 }
 
 fn simplify_div(a: Node, b: Node) -> Node {
+    // a quotient by an exact zero, or of an undefined part, stays as written: `a / a = 1` and the rest assume a defined value
+    if matches!(b, Node::Number(d) if d == 0.0) || a.has_zero_denominator() || b.has_zero_denominator() {
+        return Node::Div(Box::new(a), Box::new(b));
+    }
     if a == b {
         return Node::Number(1.0);
     }
@@ -499,6 +536,10 @@ fn simplify_div(a: Node, b: Node) -> Node {
 }
 
 fn simplify_pow(base: Node, exp: Node) -> Node {
+    // `(1/0)^0` is not 1 and `0^-1` is not `inf`
+    if zero_to_negative(&base, &exp) || base.has_zero_denominator() || exp.has_zero_denominator() {
+        return Node::Pow(Box::new(base), Box::new(exp));
+    }
     match (&base, &exp) {
         (Node::Number(b), Node::Number(e)) => Node::Number(b.powf(*e)),
         (_, Node::Number(e)) if *e == 1.0 => base,
