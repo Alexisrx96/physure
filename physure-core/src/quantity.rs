@@ -1,5 +1,4 @@
 use num_rational::Rational64;
-use num_traits::FromPrimitive;
 
 use crate::error::{PhysureError, PhysureResult};
 use crate::units::RationalUnit;
@@ -127,6 +126,37 @@ pub fn format_fraction(n: f64, mixed: bool) -> Option<String> {
         return Some(format!("{}/{}", numer, denom));
     }
     Some(format!("{} {}/{}", whole, (numer % denom).abs(), denom))
+}
+
+/// The fraction a decimal exponent stands for: the simplest one within 16 ulps of `x`.
+///
+/// Computing an exponent leaves debris -- `1/3.7` is 0.27027027027027023, an ulp short of 10/37 -- and the exact ratio of
+/// that double is `153183660794917/566779544941193`, which no round trip gets back to `m`. A fraction that close is the
+/// same number at the precision the exponent had, so the short one is the honest reading. `None` when no fraction that
+/// fits in 64 bits is that close (`inf`, NaN, `1e30`, `1e-300`): what that means is the caller's to say.
+fn exponent_fraction(x: f64) -> Option<Rational64> {
+    if !x.is_finite() {
+        return None;
+    }
+    let target = x.abs();
+    // ponytail: 16 ulps of slack -- `3.7 - 4.1` lands 10 from 2/5. A decimal meant as a short fraction that still comes
+    // back long wants more; one that is another number (`0.3333333333333` is hundreds from 1/3) wants less.
+    let tolerance = 16.0 * f64::EPSILON * target;
+    // The convergents n/d of the continued fraction of `target`: the first within the tolerance is the simplest.
+    let (mut n0, mut d0, mut n1, mut d1) = (0_i128, 1_i128, 1_i128, 0_i128);
+    let mut rest = target;
+    for _ in 0..64 {
+        let a = rest.floor() as i128; // saturates, and the checked steps below refuse what it overflows
+        let n = a.checked_mul(n1)?.checked_add(n0)?;
+        let d = a.checked_mul(d1)?.checked_add(d0)?;
+        let (num, den) = (i64::try_from(n).ok()?, i64::try_from(d).ok()?);
+        if (num as f64 / den as f64 - target).abs() <= tolerance {
+            return Some(Rational64::new(if x < 0.0 { -num } else { num }, den));
+        }
+        (n0, d0, n1, d1) = (n1, d1, n, d);
+        rest = (rest - rest.floor()).recip();
+    }
+    None
 }
 
 /// A number as an error message quotes it: an integer without a decimal point (`0`, `100`), anything else as
@@ -533,9 +563,9 @@ impl Quantity {
         if m == 0.0 && exponent < 0.0 {
             return Err(PhysureError::DomainError(format!("{m}^{exponent} is undefined: zero has no negative power")));
         }
-        // An exponent that is no finite fraction (`inf`, NaN, `1e30`) cannot be applied to a unit. Reading it as zero
+        // An exponent that is no fraction (`inf`, NaN, `1e30`, `1e-300`) cannot be applied to a unit. Reading it as zero
         // dropped the unit (`(2 m)^1e30` was a bare `inf`); a base without dimensions has none to drop.
-        let exp_r = match Rational64::from_f64(exponent) {
+        let exp_r = match exponent_fraction(exponent) {
             Some(exp_r) => exp_r,
             None if self.unit.dimensions.is_empty() => Rational64::new(0, 1),
             None => {

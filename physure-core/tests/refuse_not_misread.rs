@@ -151,3 +151,73 @@ fn a_unit_with_an_exponent_of_i64_min_prints_without_panicking() {
     assert!(unit.symbolic_repr().starts_with("1/m"));
     assert!(unit_text(&[("m".to_string(), (i64::MIN, 1))]).starts_with("1/m"));
 }
+
+/// The exponent of `m` after `1 m` is raised to the f64 `exponent` (the value stays 1, so nothing overflows).
+fn exponent_after(exponent: f64) -> (i64, i64) {
+    q(1.0, "m").pow(exponent).unwrap().unit.dimensions_map()["m"]
+}
+
+#[test]
+fn an_exponent_computed_from_a_decimal_is_the_short_fraction_it_stands_for() {
+    // `1/3.7` is 0.27027027027027023, an ulp short of 10/37; read as the exact ratio of that double it was a fraction
+    // with a 15-digit denominator.
+    assert_eq!(exponent_after(1.0 / 3.7), (10, 37));
+    assert_eq!(exponent_after(0.1 + 0.2), (3, 10));
+    assert_eq!(exponent_after(3.7 - 4.1), (-2, 5)); // 10 ulps of cancellation debris
+    assert_eq!(exponent_after(1.0 / 3.0), (1, 3));
+    assert_eq!(exponent_after(2.0 / 3.0), (2, 3));
+    assert_eq!(exponent_after(100.00000000000001), (100, 1));
+}
+
+#[test]
+fn an_exponent_that_was_a_fraction_already_is_unchanged() {
+    let fractions = [
+        (1.0, (1, 1)),
+        (-1.0, (-1, 1)),
+        (2.0, (2, 1)),
+        (0.5, (1, 2)),
+        (-1.5, (-3, 2)),
+        (0.25, (1, 4)),
+        (0.125, (1, 8)),
+        (0.3, (3, 10)),
+        (3.7, (37, 10)),
+        (-0.6, (-3, 5)),
+        (12.5, (25, 2)),
+        (0.001, (1, 1000)),
+        (1e15, (1_000_000_000_000_000, 1)),
+    ];
+    for (exponent, fraction) in fractions {
+        assert_eq!(exponent_after(exponent), fraction, "{exponent}");
+    }
+}
+
+#[test]
+fn a_decimal_that_is_no_short_fraction_is_not_snapped() {
+    // hundreds of ulps from 1/3, 1/2 and 1: other numbers, not rounding debris
+    for (exponent, near) in [(0.3333333333333, (1, 3)), (0.5000000000001, (1, 2)), (1.0000000000001, (1, 1))] {
+        let (n, d) = exponent_after(exponent);
+        assert_ne!((n, d), near, "{exponent}");
+        // ... and whatever it is, it stays within a few ulps of what was written
+        assert!((n as f64 / d as f64 - exponent).abs() <= 16.0 * f64::EPSILON * exponent, "{exponent}");
+    }
+}
+
+#[test]
+fn raising_to_a_decimal_and_back_returns_the_unit() {
+    let there = q(2.0, "m").pow(1.0 / 3.7).unwrap();
+    assert_eq!(there.unit.dimensions_map()["m"], (10, 37));
+    let back = there.pow(3.7).unwrap();
+    assert_eq!(back.unit.dimensions_map()["m"], (1, 1));
+    assert!((back.value.mean() - 2.0).abs() < 1e-12);
+}
+
+#[test]
+fn an_exponent_too_small_to_be_a_fraction_is_refused_for_a_unit() {
+    // read as zero it dropped the unit: `(2 m)^1e-300` was a bare 1
+    let message = refusal(q(2.0, "m").pow(1e-300));
+    assert!(message.contains("exponent"), "{message}");
+    // zero itself is still zero, and a base without dimensions has no unit to drop
+    assert_eq!(q(2.0, "m").pow(0.0).unwrap().value.mean(), 1.0);
+    let one = Quantity::new_scalar(2.0, 0.0, RationalUnit::dimensionless(), None, None);
+    assert!(one.pow(1e-300).is_ok());
+}

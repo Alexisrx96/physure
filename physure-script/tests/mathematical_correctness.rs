@@ -208,3 +208,14 @@ fn test_physical_units_dimensional_invariance() {
     let temp_c2 = temp_f.convert_to(&reg.get_unit("degC").unwrap()).unwrap();
     assert!((temp_c2.value.mean() - 37.0).abs() < 1e-4);
 }
+
+#[test]
+fn test_a_decimal_exponent_round_trips_through_its_fraction() {
+    // `1/3.7` is a double an ulp short of 10/37. Read as that double's exact ratio the unit came back as
+    // `m^(5667795449411929/5667795449411930)` and `=> m` refused it.
+    let mut interp = PhsInterpreter::default();
+    let res = interp.eval_str("x = (2 m)^(1/3.7)\nz = x^3.7\nz => m").unwrap();
+    let Some(PhsValue::Quantity(q)) = res.last() else { panic!("expected a Quantity, got {res:?}") };
+    assert!((q.value.mean() - 2.0).abs() < 1e-12);
+    assert_eq!(q.unit.dimensions_map()["m"], (1, 1));
+}
