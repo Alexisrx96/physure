@@ -304,7 +304,7 @@ the crucible's gate passing its cases on the published build.
 
 The rows above count the Rust consumers only. The gate report of the 0.5.1 build (2026-12-10) fails 163 cases (92 conformance, 71 experimental): 38 on the Rust surface and 125 on the PHS surface (70 conformance, 55 experimental), and no case fails on both. The PHS conformance cases by family, each a row to close with its own pull request:
 
-- [ ] The spread of a temperature point is read as a point: `sigma(20 +/- 0.5 dof 2 degC) => K` is `273.65 K`, not the interval `0.5 K`; the same for `expanded`, a Type A standard error and Fahrenheit (9 cases `statistics.celsius-*`, `fahrenheit-*`, `exact-celsius-*`).
+- [x] The spread of a temperature point was read as a point: `sigma(20 +/- 0.5 dof 2 degC) => K` was `273.65 K`, not the interval `0.5 K`; the same for `uncertainty`, `expanded`, a Type A standard error and Fahrenheit, and an exact temperature had a spread of `273.15 K`. `Quantity::spread` makes it an interval in kelvin, and `phs check` types `sigma` and `uncertainty` the same way (9 cases `statistics.celsius-*`, `fahrenheit-*`, `exact-celsius-*`; commits `3a8f3e3b`, `e51ca979`; unreleased).
 - [ ] The symbolic engine makes an undefined expression finite (`simplify("1/0")` is `1`, `deriv("1/0", "x")` is `0`, `simplify("exp(ln(-1))")` is `-1`) and `substitute` replaces text inside names (33 cases `symbolic.*`, 7 of them `substitute-*`).
 - [ ] The other 28 conformance cases (statistics 11, math 4, thermodynamics 4, arrays 3, fluids 2, metrology 2, mechanics 1, thermal systems 1) and the 55 experimental ones are not triaged yet: each family needs a reproduction and a cause before it becomes a row.
 
