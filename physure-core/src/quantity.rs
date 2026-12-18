@@ -1007,6 +1007,13 @@ impl Quantity {
         }
     }
 
+    /// This quantity in the coherent unit of its dimensions -- scale 1, no zero point, no level: `2 km` is `2000 m` and
+    /// `20 degC` is `293.15 K`, the standard deviation scaled with it. For a host that keeps its units as plain symbols
+    /// and has no symbol for a scale of its own.
+    pub fn to_coherent(&self) -> PhysureResult<Quantity> {
+        self.convert_to(&RationalUnit::new_from_dimensions(self.unit.dimensions.iter().cloned()))
+    }
+
     /// The measurement quoted in the base units it is built from: `2 kΩ` reads
     /// `2000 A^-2 * kg * m^2 * s^-3`. The scale rides into the magnitude, so the physical
     /// value is the same one `Display` prints — only the terms change. This is what `x: base`
