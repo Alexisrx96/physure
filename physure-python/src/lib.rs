@@ -837,6 +837,13 @@ impl PyQuantity {
             .map_err(|e| pyo3::exceptions::PyArithmeticError::new_err(e.to_string()))
     }
 
+    /// The core's `Quantity::to_coherent`: this quantity in the coherent unit of its dimensions (`2 km` is
+    /// `2000 m`, `20 degC` is `293.15 K`), the scale and the zero point in the magnitude.
+    fn to_coherent(&self) -> PyResult<PyQuantity> {
+        self.0.to_coherent().map(PyQuantity)
+            .map_err(|e| pyo3::exceptions::PyArithmeticError::new_err(e.to_string()))
+    }
+
     /// A Gaussian quantity whose standard deviation is `lineage`, sources and all: the core form of a Python
     /// scalar `Quantity` with the default (lineage-tracked) uncertainty, so an operation the core keeps the
     /// sources through (`round`, `floor`, ...) can be asked of the core without minting a new source.

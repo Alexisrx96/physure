@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use num_rational::Rational64;
+use num_traits::{CheckedAdd, CheckedMul};
 use std::hash::{Hash, Hasher};
 use smallvec::SmallVec;
 use crate::error::{PhysureError, PhysureResult};
@@ -35,9 +36,10 @@ impl MarkerKind {
 }
 
 /// The dimensions of a product, or of a quotient with `subtract`: both sorted lists merged, the exponents of a
-/// symbol they share added (subtracted), and a symbol whose exponent comes out as zero dropped.
-fn combine_dimensions(a: &DimVec, b: &DimVec, subtract: bool) -> DimVec {
-    let signed = |v: &(i64, i64)| if subtract { (-v.0, v.1) } else { *v };
+/// symbol they share added (subtracted), and a symbol whose exponent comes out as zero dropped. `None` when an
+/// exponent of the result does not fit in a 64-bit fraction: it would panic in a debug build and wrap in a release one.
+fn combine_dimensions(a: &DimVec, b: &DimVec, subtract: bool) -> Option<DimVec> {
+    let signed = |v: &(i64, i64)| -> Option<(i64, i64)> { Some(if subtract { (v.0.checked_neg()?, v.1) } else { *v }) };
     let mut new_dims = DimVec::new();
     let (mut i, mut j) = (0, 0);
     while i < a.len() && j < b.len() {
@@ -49,13 +51,13 @@ fn combine_dimensions(a: &DimVec, b: &DimVec, subtract: bool) -> DimVec {
                 i += 1;
             }
             std::cmp::Ordering::Greater => {
-                new_dims.push((k2.clone(), signed(v2)));
+                new_dims.push((k2.clone(), signed(v2)?));
                 j += 1;
             }
             std::cmp::Ordering::Equal => {
                 let r1 = Rational64::new(v1.0, v1.1);
-                let (n2, d2) = signed(v2);
-                let res = r1 + Rational64::new(n2, d2);
+                let (n2, d2) = signed(v2)?;
+                let res = r1.checked_add(&Rational64::new(n2, d2))?;
                 if *res.numer() != 0 {
                     new_dims.push((k1.clone(), (*res.numer(), *res.denom())));
                 }
@@ -65,12 +67,19 @@ fn combine_dimensions(a: &DimVec, b: &DimVec, subtract: bool) -> DimVec {
         }
     }
     new_dims.extend(a[i..].iter().cloned());
-    new_dims.extend(b[j..].iter().map(|(k, v)| (k.clone(), signed(v))));
-    new_dims
+    for (k, v) in &b[j..] {
+        new_dims.push((k.clone(), signed(v)?));
+    }
+    Some(new_dims)
+}
+
+/// The refusal of an exponent that does not fit in a 64-bit fraction.
+fn exponent_overflow() -> PhysureError {
+    PhysureError::DomainError("a dimension exponent does not fit in 64 bits: the exponents of this unit are out of range".into())
 }
 
 /// A whole number as superscript digits: `2` is `²` and `-1` is `⁻¹`.
-fn superscript(number: i64) -> String {
+fn superscript(number: i128) -> String {
     const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
     number
         .to_string()
@@ -87,6 +96,11 @@ fn superscript(number: i64) -> String {
 /// (`s^(1/2)`, `s^(-1/3)`). Never the decimal of a fraction: a third as `⁰⋅³³³³…` is a number that is not
 /// the exponent, and no unit parser reads it back, while `^(1/3)` is exact and is read.
 pub fn power_text(numerator: i64, denominator: i64) -> String {
+    power_of(i128::from(numerator), denominator)
+}
+
+/// [`power_text`] for a numerator held wider than an `i64`, so that the magnitude of `i64::MIN` fits.
+fn power_of(numerator: i128, denominator: i64) -> String {
     if denominator == 1 {
         superscript(numerator)
     } else {
@@ -100,7 +114,8 @@ pub fn power_text(numerator: i64, denominator: i64) -> String {
 pub fn unit_text(dimensions: &[(String, (i64, i64))]) -> String {
     let (mut numerator, mut denominator) = (Vec::new(), Vec::new());
     for (symbol, (n, d)) in dimensions {
-        let term = if (n.abs(), *d) == (1, 1) { symbol.clone() } else { format!("{symbol}{}", power_text(n.abs(), *d)) };
+        let magnitude = i128::from(*n).abs(); // `n.abs()` overflows for i64::MIN
+        let term = if (magnitude, *d) == (1, 1) { symbol.clone() } else { format!("{symbol}{}", power_of(magnitude, *d)) };
         if *n > 0 { numerator.push(term) } else { denominator.push(term) }
     }
     let (n, d) = (numerator.join("·"), denominator.join("·"));
@@ -580,8 +595,19 @@ impl RationalUnit {
             .map(|idx| self.dimensions[idx].1)
     }
 
+    /// The product of two units, or an error when an exponent of it does not fit in a 64-bit fraction.
+    pub fn try_mul(&self, other: &Self) -> PhysureResult<Self> {
+        let new_dims = combine_dimensions(&self.dimensions, &other.dimensions, false).ok_or_else(exponent_overflow)?;
+        Ok(self.mul_with_dims(other, new_dims))
+    }
+
+    /// [`RationalUnit::try_mul`] for operands known to fit. It panics, saying why, where they do not: a wrapped
+    /// exponent would be a wrong unit. Code that can return an error uses `try_mul`.
     pub fn mul(&self, other: &Self) -> Self {
-        let new_dims = combine_dimensions(&self.dimensions, &other.dimensions, false);
+        self.try_mul(other).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn mul_with_dims(&self, other: &Self, new_dims: DimVec) -> Self {
         let id = Self::calculate_id(&new_dims);
         // A level times a plain number keeps the level's name with its `log` below. The level
         // itself has a dimensionless scale of 1, so the plain-operand rule that follows took the
@@ -618,8 +644,18 @@ impl RationalUnit {
         RationalUnit { dimensions: new_dims, scale, exact, offset: 0.0, exact_offset: None, log, id, display_name, periodic, temperature }
     }
 
+    /// The quotient of two units, or an error when an exponent of it does not fit in a 64-bit fraction.
+    pub fn try_div(&self, other: &Self) -> PhysureResult<Self> {
+        let new_dims = combine_dimensions(&self.dimensions, &other.dimensions, true).ok_or_else(exponent_overflow)?;
+        Ok(self.div_with_dims(other, new_dims))
+    }
+
+    /// [`RationalUnit::try_div`] for operands known to fit; it panics, saying why, where they do not.
     pub fn div(&self, other: &Self) -> Self {
-        let new_dims = combine_dimensions(&self.dimensions, &other.dimensions, true);
+        self.try_div(other).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn div_with_dims(&self, other: &Self, new_dims: DimVec) -> Self {
         let id = Self::calculate_id(&new_dims);
         let (display_name, periodic) = if other.dimensions.is_empty() && (other.scale - 1.0).abs() < 1e-9 {
             (self.display_name.clone(), self.periodic)
@@ -637,15 +673,25 @@ impl RationalUnit {
         RationalUnit { dimensions: new_dims, scale, exact, offset: 0.0, exact_offset: None, log, id, display_name, periodic, temperature }
     }
 
-    pub fn pow(&self, exp_r: Rational64) -> Self {
+    /// This unit raised to `exp_r`, or an error when an exponent of the result does not fit in a 64-bit fraction
+    /// (`(m^4611686018427387904)^3`).
+    pub fn try_pow(&self, exp_r: Rational64) -> PhysureResult<Self> {
         let mut new_dims = DimVec::new();
         for (base, (num, den)) in &self.dimensions {
-            let base_r = Rational64::new(*num, *den);
-            let res = base_r * exp_r;
+            let res = Rational64::new(*num, *den).checked_mul(&exp_r).ok_or_else(exponent_overflow)?;
             if *res.numer() != 0 {
                 new_dims.push((base.clone(), (*res.numer(), *res.denom())));
             }
         }
+        Ok(self.pow_with_dims(exp_r, new_dims))
+    }
+
+    /// [`RationalUnit::try_pow`] for an exponent known to fit; it panics, saying why, where it does not.
+    pub fn pow(&self, exp_r: Rational64) -> Self {
+        self.try_pow(exp_r).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn pow_with_dims(&self, exp_r: Rational64, new_dims: DimVec) -> Self {
         let id = Self::calculate_id(&new_dims);
         let exp_f = *exp_r.numer() as f64 / *exp_r.denom() as f64;
         // A whole power of an exact scale stays exact. A fractional one does not (Python falls

@@ -26,6 +26,20 @@ fn assert_clean(source: &str) {
     eval_phs(source).unwrap_or_else(|e| panic!("{source:?}: the interpreter refuses a clean program: {e}"));
 }
 
+/// The checker cannot say what the dimension is and says nothing, and the interpreter refuses the program.
+fn assert_left_to_the_interpreter(source: &str) {
+    assert!(found(source).is_empty(), "{source:?}: {:?}", found(source));
+    assert!(eval_phs(source).is_err(), "{source:?}: the interpreter accepts it");
+}
+
+#[test]
+fn a_dimension_exponent_that_does_not_fit_is_left_to_the_interpreter() {
+    // the checker added, subtracted and multiplied these exponents unchecked, and panicked
+    assert_left_to_the_interpreter("x = 1 m^9223372036854775807\ny = x * 1 m\ny");
+    assert_left_to_the_interpreter("x = 1 m^9223372036854775807\ny = x / 1 m^-1\ny");
+    assert_left_to_the_interpreter("x = 1 m^9223372036854775807\nx ^ 2");
+}
+
 // ---- sums, differences, comparisons
 
 #[test]

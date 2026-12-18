@@ -66,7 +66,7 @@ fn infer_product_unit(factors: &[Node]) -> PhysureResult<Option<RationalUnit>> {
     for f in factors {
         if let Some(u) = f.infer_unit()? {
             acc = Some(match acc {
-                Some(a) => a.mul(&u),
+                Some(a) => a.try_mul(&u)?,
                 None => u,
             });
         }
@@ -78,9 +78,9 @@ fn infer_quotient_unit(a: &Node, b: &Node) -> PhysureResult<Option<RationalUnit>
     let ua = a.infer_unit()?;
     let ub = b.infer_unit()?;
     Ok(match (ua, ub) {
-        (Some(a), Some(b)) => Some(a.div(&b)),
+        (Some(a), Some(b)) => Some(a.try_div(&b)?),
         (Some(a), None) => Some(a),
-        (None, Some(b)) => Some(RationalUnit::dimensionless().div(&b)),
+        (None, Some(b)) => Some(RationalUnit::dimensionless().try_div(&b)?),
         (None, None) => None,
     })
 }
@@ -91,7 +91,7 @@ fn infer_power_unit(base: &Node, exp: &Node) -> PhysureResult<Option<RationalUni
     };
     if let Node::Number(n) = *exp {
         let r = Rational64::from_f64(n).unwrap_or(Rational64::new(0, 1));
-        Ok(Some(u.pow(r)))
+        Ok(Some(u.try_pow(r)?))
     } else {
         Err(PhysureError::NonConstantExponent("Cannot raise a dimensioned quantity to a non-constant power".to_string()))
     }
@@ -135,7 +135,7 @@ impl Node {
                 Ok(None)
             }
             Node::Abs(u) => u.infer_unit(),
-            Node::Sqrt(u) => Ok(u.infer_unit()?.map(|unit| unit.pow(Rational64::new(1, 2)))),
+            Node::Sqrt(u) => u.infer_unit()?.map(|unit| unit.try_pow(Rational64::new(1, 2))).transpose(),
             Node::Equation(a, b) => infer_equation_unit(a, b),
             Node::Integral(u, _) => u.infer_unit(),
         }
