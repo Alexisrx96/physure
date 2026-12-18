@@ -258,11 +258,37 @@ impl Nesting {
     }
 }
 
+/// Byte range (end exclusive) and one-based source position of a PHS identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdentifierSpan {
+    pub start: usize,
+    pub end: usize,
+    pub line: usize,
+    pub column: usize,
+}
+
+pub fn parse_phs_with_spans(code: &str) -> PhysureResult<(Program, Vec<IdentifierSpan>)> {
+    let mut spans = Vec::new();
+    let program = parse_program(code, Some(&mut spans))?;
+    Ok((program, spans))
+}
+
 pub fn parse_phs(code: &str) -> PhysureResult<Program> {
+    parse_program(code, None)
+}
+
+fn parse_program(code: &str, spans: Option<&mut Vec<IdentifierSpan>>) -> PhysureResult<Program> {
     check_nesting_depth(code)?;
     let pairs = PhsParser::parse(Rule::program, code)
         .map_err(|e| PhysureError::Generic(format!("Parse error: {}", e)))?;
     
+    if let Some(spans) = spans {
+        for token in pairs.clone().flatten().filter(|p| p.as_rule() == Rule::identifier) {
+            let (line, column) = token.line_col();
+            let span = token.as_span();
+            spans.push(IdentifierSpan { start: span.start(), end: span.end(), line, column });
+        }
+    }
     let mut statements = Vec::new();
     let mut lines = Vec::new();
     let mut statement_pos = Vec::new();

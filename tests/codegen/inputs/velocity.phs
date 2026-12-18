@@ -1,0 +1,3 @@
+speed = 72 km/h
+time = 30 s
+result = speed * time

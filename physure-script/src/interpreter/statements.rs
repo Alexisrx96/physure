@@ -264,6 +264,8 @@ impl PhsInterpreter {
     }
 
     pub(crate) fn eval_statement_with_env_at(&self, stmt: &Statement, env: &mut HashMap<String, PhsValue>, line: usize) -> PhysureResult<PhsValue> {
+        #[cfg(feature = "codegen-guard")]
+        super::guard_entry("statements");
         self.check_budget()?;
         self.debug_checkpoint(line, env)?;
         match stmt {

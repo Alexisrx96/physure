@@ -9,6 +9,23 @@ use std::collections::HashMap;
 use physure_core::error::{PhysureError, PhysureResult};
 use std::sync::{Arc, Mutex};
 
+/// Test builds only. WASM has no process environment. Its companion is always armed.
+/// JNI cannot safely unwind a Rust panic across the foreign function boundary.
+#[cfg(feature = "codegen-guard")]
+fn guard_entry(kind: &str) {
+    #[cfg(target_arch = "wasm32")]
+    panic!("interpreter entry forbidden: {kind}");
+
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(mode) = std::env::var_os("PHS_CODEGEN_GUARD") {
+        if mode == "runtime" {
+            eprintln!("interpreter entry forbidden: {kind}");
+            std::process::exit(86);
+        }
+        panic!("interpreter entry forbidden: {kind}");
+    }
+}
+
 thread_local! {
     static PARALLEL_LOOPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }

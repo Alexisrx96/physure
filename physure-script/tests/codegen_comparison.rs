@@ -20,7 +20,7 @@ const PROGRAM: &str = "x = 2 m\nbigger = x > 0 m\n";
 fn rust_calls_the_core_comparison() {
     let code = emit(PROGRAM, Target::Rust).unwrap();
     assert!(
-        code.contains("(&(x)).phs_compare(&(Quantity::new(0.0, \"m\").unwrap()), \">\").unwrap_or_else(|e| panic!(\"{e}\"))"),
+        code.contains("x.phs_compare(&Quantity::new(0.0, \"m\")?, \">\")?"),
         "{code}"
     );
     assert!(!code.contains("canonical_magnitude"), "magnitudes compared with no dimension check:\n{code}");
@@ -30,7 +30,7 @@ fn rust_calls_the_core_comparison() {
 fn python_calls_the_core_comparison() {
     let code = emit(PROGRAM, Target::Python).unwrap();
     assert!(code.contains("phs_compare(x, \">\", Q_(0.0, \"m\"))"), "{code}");
-    assert!(code.contains("from physure.ext.helpers import dof, coverage_factor, expanded, from_samples, phs_compare"), "{code}");
+    assert!(code.lines().any(|line| line == "from physure.ext.helpers import phs_compare"), "{code}");
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn javascript_and_typescript_call_the_core_comparison() {
 fn every_operator_reaches_the_core_with_its_own_symbol() {
     for op in ["<", ">", "<=", ">=", "==", "!="] {
         let source = format!("x = 2 m\nb = x {op} 3 m\n");
-        assert!(emit(&source, Target::Rust).unwrap().contains(&format!("\"{op}\").unwrap_or_else")), "{op}");
+        assert!(emit(&source, Target::Rust).unwrap().contains(&format!("\"{op}\")?")), "{op}");
         assert!(emit(&source, Target::Python).unwrap().contains(&format!("phs_compare(x, \"{op}\", ")), "{op}");
         assert!(emit(&source, Target::Java).unwrap().contains(&format!("\"{op}\")")), "{op}");
         assert!(emit(&source, Target::JavaScript).unwrap().contains(&format!(".phsCompare(new Quantity(3, \"m\"), \"{op}\")")), "{op}");
@@ -70,18 +70,22 @@ fn two_bools_compare_with_the_target_s_own_operator() {
     let python = emit(source, Target::Python).unwrap();
     assert!(python.contains(" == True)"), "{python}");
     let js = emit(source, Target::JavaScript).unwrap();
-    assert!(js.contains(" === true)"), "{js}");
+    assert!(js.contains(" === true;"), "{js}");
     let java = emit(source, Target::Java).unwrap();
     assert!(java.contains(" == true)"), "{java}");
 }
 
 #[test]
-fn a_program_the_interpreter_refuses_is_not_transpiled() {
-    // `transpile` runs the program first: a zero without a unit and a level against a plain number stop it there
+fn only_legacy_translation_executes_invalid_comparisons() {
+    let legacy_error = |source: &str, target: Target| {
+        let program = parse_phs(source).unwrap();
+        transpile(&program, target.clone()).unwrap();
+        physure_script::transpile_legacy(&program, target).unwrap_err().to_string()
+    };
     for target in [Target::Rust, Target::Python, Target::Java, Target::JavaScript, Target::TypeScript] {
-        let zero = emit("x = 2 m\nbigger = x > 0\n", target.clone()).unwrap_err();
+        let zero = legacy_error("x = 2 m\nbigger = x > 0\n", target.clone());
         assert!(zero.contains("a zero needs a unit"), "{zero}");
-        let level = emit("same = 20 dB == 100\n", target).unwrap_err();
+        let level = legacy_error("same = 20 dB == 100\n", target);
         assert!(level.contains("write the level with its unit"), "{level}");
     }
 }

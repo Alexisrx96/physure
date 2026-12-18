@@ -178,6 +178,12 @@ uv sync --all-extras --dev
 uv run maturin develop --release
 ```
 
+## Transpiling scripts
+
+`phs transpile input.phs -t python -o output.py` translates supported scripts without executing them. The shorthand `phs input.phs -t python` and the public Rust API `physure_script::transpile` use the same path. Run the generated program to observe assertion failures and incompatible units. Parsing and unsupported constructs still fail during generation.
+
+Use `--static` for explicit static translation or to export a callable with `--function`, `--inputs` and `--result`. For trusted scripts that rely on evaluation during generation, request `--legacy` or call `physure_script::transpile_legacy`. Translation never retries in legacy mode automatically.
+
 ## Architecture
 
 ```

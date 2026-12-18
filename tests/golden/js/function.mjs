@@ -2,7 +2,7 @@
 import { Quantity } from "physure";
 
 function kineticEnergy(m, v) {
-    return new Quantity(0.5, "").multiply(m).multiply(v.pow(2));
+  return new Quantity(0.5, "").multiply(m).multiply(v.pow(2));
 }
 
 const ke = kineticEnergy(new Quantity(80, "kg"), new Quantity(15, "m/s")).convertTo("kJ");

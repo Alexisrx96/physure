@@ -99,11 +99,7 @@ fn a_user_function_is_still_called() {
 fn a_top_level_reassignment_declares_once_with_let() {
     for target in JS_TARGETS {
         let code = emit("q = 2 m\nq = 5 m\nr = 1 m\n", target.clone()).unwrap();
-        let first = if target == Target::TypeScript {
-            "let q: Quantity = new Quantity(2, \"m\");"
-        } else {
-            "let q = new Quantity(2, \"m\");"
-        };
+        let first = "let q = new Quantity(2, \"m\");";
         assert!(code.contains(first), "{target:?}:\n{code}");
         assert!(code.contains("\nq = new Quantity(5, \"m\");"), "{target:?}: the second is a plain assignment:\n{code}");
         assert!(!code.contains("const q"), "{target:?}:\n{code}");

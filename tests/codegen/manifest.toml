@@ -1,0 +1,100 @@
+# Reviewed interpreter instrumentation in b8180909, independent of artifact metadata.
+guard_sha256 = "17e96f86ae3e464a2cbbe56a7722ed7bf50725956e2ed66f8164727ffd25948d"
+targets = ["rust", "python", "java", "js", "ts"]
+profiles = ["default-script", "static-script", "callable", "legacy-script"]
+
+# Required consumer versions. The three non-evaluating profiles also need paired
+# interpreter evidence. Legacy is a transcript and source compatibility check.
+[runtime_versions]
+rust = ["1.97.1"]
+python = ["3.11", "3.12", "3.13", "3.14"]
+java = ["8", "11", "17", "21", "25"]
+js = ["24.16.0"]
+ts = ["24.16.0"]
+
+# Each variant contains fresh [magnitude, unit, uncertainty] inputs.
+# An integer reuses a prior argument in this call, preserving measurement identity.
+# Only explicit --legacy may reject a runtime fixture with its exact legacy_diagnostic.
+
+[[case]]
+id = "velocity"
+variants = [[["72", "km/h", "0"], ["30", "s", "0"]], [["72", "km/h", "0"], ["15", "s", "0"]]]
+source = "inputs/velocity.phs"
+stem = "Velocity"
+parameters = ["speed","time"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "distance"
+variants = [[["72", "km/h", "0"], ["30", "s", "0"]], [["72", "km/h", "0"], ["15", "s", "0"]]]
+source = "inputs/distance.phs"
+stem = "Distance"
+parameters = ["speed","time"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "energy"
+variants = [[["2", "kg", "0.1"], ["3", "m/s", "0.2"]], [["4", "kg", "0.1"], ["3", "m/s", "0.2"]]]
+source = "inputs/energy.phs"
+stem = "Energy"
+parameters = ["mass","speed"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "reuse"
+variants = [[["10", "m", "0.5"]]]
+source = "inputs/reuse.phs"
+stem = "Reuse"
+parameters = ["left"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "independent"
+variants = [[["10", "m", "0.5"], ["10", "m", "0.5"]], [["10", "m", "0.5"], 0]]
+source = "inputs/independent.phs"
+stem = "Independent"
+parameters = ["left","right"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "compatible"
+variants = [[["1", "P", "0"], ["1", "P", "0"]], [["1", "P", "0"], ["1", "St", "0"]]]
+source = "inputs/compatible.phs"
+stem = "Compatible"
+parameters = ["left","right"]
+stage = "runtime"
+outcome = "quantity"
+
+[[case]]
+id = "mismatch"
+legacy_diagnostic = "Transpilation error: Codegen error: Unit mismatch: expected 'P', got 'St'"
+variants = [[["1", "P", "0"], ["1", "St", "0"]], [["1", "P", "0"], ["1", "P", "0"]]]
+source = "inputs/mismatch.phs"
+stem = "Mismatch"
+parameters = ["left","right"]
+stage = "runtime"
+outcome = "unit_mismatch"
+
+[[case]]
+id = "assertion"
+legacy_diagnostic = "Transpilation error: Codegen error: assert failed: runtime-sentinel"
+variants = [[["1", "m", "0"]], [["3", "m", "0"]]]
+source = "inputs/assertion.phs"
+stem = "Assertion"
+parameters = ["distance"]
+stage = "runtime"
+outcome = "assertion_failed"
+
+[[case]]
+id = "syntax"
+variants = []
+source = "inputs/syntax.phs"
+stem = "Syntax"
+parameters = []
+stage = "parse"
+outcome = "syntax"

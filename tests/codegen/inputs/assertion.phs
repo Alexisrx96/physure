@@ -1,0 +1,2 @@
+distance = 1 m
+assert(distance > 2 m, "runtime-sentinel")

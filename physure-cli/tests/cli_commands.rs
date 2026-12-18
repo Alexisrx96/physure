@@ -261,12 +261,56 @@ fn the_guide_lists_every_reserved_name_and_every_module_function() {
 }
 
 #[test]
+fn java_output_name_matches_class() {
+    let dir = TempDir::new("java_names");
+    dir.write("inspect-velocity.phs", "speed = 72 km/h\n");
+    for (args, class) in [
+        (vec!["-t", "java", "-o", "Velocity.java"], "Velocity"),
+        (vec!["-o", "Calculator.java"], "Calculator"),
+        (vec!["--target", "java"], "InspectVelocity"),
+    ] {
+        let mut command = vec!["transpile", "inspect-velocity.phs"];
+        command.extend(args);
+        let result = run_in(dir.path(), &command);
+        assert!(result.status.success(), "{}", stderr(&result));
+        let code = std::fs::read_to_string(dir.path().join(format!("{class}.java"))).unwrap();
+        assert!(code.contains(&format!("public class {class} {{")), "{code}");
+    }
+}
+
+#[test]
+fn java_implicit_stems_produce_legal_names() {
+    let dir = TempDir::new("java_implicit");
+    for (stem, class) in [("area-m\u{00b2}", "AreaM"), ("3-loads", "Phs3Loads"), ("quantity", "PhsQuantity")] {
+        let script = format!("{stem}.phs");
+        dir.write(&script, "speed = 72 km/h\n");
+        let result = run_in(dir.path(), &["transpile", &script, "-t", "java"]);
+        assert!(result.status.success(), "{}", stderr(&result));
+        let source = std::fs::read_to_string(dir.path().join(format!("{class}.java"))).unwrap();
+        assert!(source.contains(&format!("public class {class} {{")));
+    }
+}
+
+#[test]
+fn invalid_java_stem_preserves_existing_file() {
+    let dir = TempDir::new("java_invalid");
+    dir.write("calc.phs", "speed = 72 km/h\n");
+    for name in ["inspect-velocity.java", "class.java", "1Bad.java", "Bad.txt", "Quantity.java"] {
+        let file = dir.write(name, "do not replace");
+        let result = run_in(dir.path(), &["transpile", "calc.phs", "-t", "java", "-o", name]);
+        assert!(!result.status.success(), "accepted {name}");
+        assert!(stderr(&result).contains("Main.java"), "{}", stderr(&result));
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "do not replace");
+    }
+}
+
+#[test]
 fn the_transpiler_writes_the_file_of_each_target() {
     let dir = TempDir::new("transpile");
     dir.write("calc.phs", "mass = 2 kg\nv = 3 m/s\ne = 0.5 * mass * v^2\n");
     for (args, produced) in [
         (vec!["transpile", "calc.phs", "--target", "python"], "calc.py"),
-        (vec!["transpile", "calc.phs", "--target", "java"], "calc.java"),
+        (vec!["transpile", "calc.phs", "--target", "java"], "Calc.java"),
         (vec!["transpile", "calc.phs", "-t", "js"], "calc.js"),
         (vec!["transpile", "calc.phs", "-t", "typescript"], "calc.ts"),
         (vec!["transpile", "calc.phs", "-t", "rust"], "calc.rs"),
@@ -516,4 +560,269 @@ fn the_model_server_refuses_an_empty_token_and_a_missing_path() {
     assert!(!nothing_to_serve.status.success() && stderr(&nothing_to_serve).contains("No .phs modules"), "{}", stderr(&nothing_to_serve));
     let absent = run_in(dir.path(), &["serve", "nowhere", "--port", "19880"]);
     assert!(!absent.status.success() && stderr(&absent).contains("does not exist"), "{}", stderr(&absent));
+}
+
+#[test]
+fn static_cli_accepts_options_before_the_path_and_keeps_failures_at_runtime() {
+    let dir = TempDir::new("static");
+    dir.write(
+        "input.phs",
+        "speed = 72 km/h\ntime = 30 s\nresult = (speed * time) => m\n",
+    );
+    let output = run_in(
+        dir.path(),
+        &[
+            "transpile",
+            "--static",
+            "--function",
+            "distance",
+            "--inputs",
+            "speed,time",
+            "--result",
+            "result",
+            "-t",
+            "python",
+            "input.phs",
+            "-o",
+            "velocity.py",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let code = std::fs::read_to_string(dir.path().join("velocity.py")).unwrap();
+    assert!(
+        code.contains("def distance(speed: Quantity, time: Quantity) -> Quantity:")
+            && code.contains(".to(\"m\")"),
+        "{code}"
+    );
+    assert!(!code.contains("72") && !code.contains("print("), "{code}");
+
+    dir.write("fail.phs", "assert(False)\n");
+    let output = run_in(
+        dir.path(),
+        &["transpile", "fail.phs", "--static", "-o", "fail.py"],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(std::fs::read_to_string(dir.path().join("fail.py"))
+        .unwrap()
+        .contains("raise AssertionError"));
+}
+
+#[test]
+fn static_cli_exports_quantity_functions() {
+    let dir = TempDir::new("static_quantity_exports");
+    dir.write("input.phs", include_str!("../../tests/codegen/inputs/distance.phs"));
+    for (target, file, signature) in [
+        ("js", "Distance.mjs", "export function distance(speed, time)"),
+        ("ts", "Distance.mts", "export function distance(speed: Quantity, time: Quantity): Quantity"),
+        ("rust", "Distance.rs", "pub fn distance(speed: &Quantity, time: &Quantity)"),
+        ("java", "Distance.java", "public static Quantity distance(Quantity speed, Quantity time)"),
+    ] {
+        let output = run_in(
+            dir.path(),
+            &[
+                "transpile", "input.phs", "--static", "-t", target, "--function", "distance",
+                "--inputs", "speed,time", "--result", "result", "-o", file,
+            ],
+        );
+        assert!(output.status.success(), "{}", stderr(&output));
+        let code = std::fs::read_to_string(dir.path().join(file)).unwrap();
+        assert!(code.contains(signature) && !code.contains("println"), "{code}");
+    }
+}
+
+#[test]
+fn static_cli_refuses_invalid_profiles_without_writing() {
+    let dir = TempDir::new("static_invalid");
+    dir.write("input.phs", "x = 2 m\nresult = x + 1 m\n");
+    for (flags, reason) in [
+        ("--static --target fantasy", "unknown target"),
+        ("--static --function example", "together"),
+        ("--function example --inputs x --result result", "--static"),
+        (
+            "--static -t js --function class --inputs x --result result",
+            "function name",
+        ),
+        (
+            "--static -t python --function example --inputs x,x --result result",
+            "duplicate",
+        ),
+        (
+            "--static -t python --function example --inputs x --result missing",
+            "missing",
+        ),
+        (
+            "--static -t python --function example --inputs absent --result result",
+            "absent",
+        ),
+        (
+            "--static -t python --function example --inputs x --result",
+            "value",
+        ),
+        (
+            "--static -t python --function example --inputs x --result result --inputs y",
+            "duplicate",
+        ),
+    ] {
+        let mut args = vec!["transpile", "input.phs", "-o", "out.py"];
+        args.extend(flags.split_ascii_whitespace());
+        let output = run_in(dir.path(), &args);
+        assert!(
+            !output.status.success() && stderr(&output).contains(reason),
+            "{flags}: {}",
+            stderr(&output)
+        );
+        assert!(!dir.path().join("out.py").exists());
+    }
+}
+
+#[test]
+fn static_shorthand_cannot_fall_back_to_script_execution() {
+    let dir = TempDir::new("static_shorthand");
+    dir.write("input.phs", "assert(False)\n");
+    let output = run_in(dir.path(), &["input.phs", "--static", "-o", "output.py"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Generated profile: static-script"));
+    assert!(dir.path().join("output.py").is_file());
+}
+
+#[test]
+#[ignore = "requires Python with an installed Physure package"]
+fn static_python_consumer_runs_the_unmodified_module_twice() {
+    let dir = TempDir::new("static_consumer");
+    dir.write(
+        "input.phs",
+        include_str!("../../tests/codegen/inputs/distance.phs"),
+    );
+    let output = run_in(
+        dir.path(),
+        &[
+            "transpile",
+            "input.phs",
+            "--static",
+            "-t",
+            "python",
+            "--function",
+            "distance",
+            "--inputs",
+            "speed,time",
+            "--result",
+            "result",
+            "-o",
+            "velocity.py",
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    dir.write("failure.phs", "assert(False)\n");
+    let output = run_in(
+        dir.path(),
+        &["transpile", "failure.phs", "--static", "-o", "failure.py"],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let consumer = r#"
+import contextlib
+import hashlib
+import io
+from pathlib import Path
+from physure import Q_
+path = Path("velocity.py")
+before = hashlib.sha256(path.read_bytes()).digest()
+stream = io.StringIO()
+with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+    import velocity
+assert not stream.getvalue(), stream.getvalue()
+for seconds, expected in [(30, 600), (15, 300)]:
+    result = velocity.distance(Q_(72, "km/h"), Q_(seconds, "s"))
+    assert (result.magnitude, str(result.unit), result.uncertainty) == (expected, "m", 0)
+assert hashlib.sha256(path.read_bytes()).digest() == before
+try:
+    import failure
+except AssertionError as error:
+    assert "assertion failed" in str(error)
+else:
+    raise RuntimeError("generated assertion did not run")
+"#;
+    let output = Command::new("python")
+        .args(["-c", consumer])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+}
+
+#[test]
+fn default_scripts_defer_errors_and_legacy_requires_an_explicit_opt_in() {
+    let dir = TempDir::new("default_script");
+    for (source, legacy_error) in [
+        (
+            include_str!("../../tests/codegen/inputs/assertion.phs"),
+            "runtime-sentinel",
+        ),
+        (include_str!("../../tests/codegen/inputs/mismatch.phs"), "Unit mismatch"),
+    ] {
+        dir.write("input.phs", source);
+        for (target, ext) in [
+            ("rust", "rs"),
+            ("python", "py"),
+            ("java", "java"),
+            ("js", "mjs"),
+            ("ts", "mts"),
+        ] {
+            let file = format!("Example.{ext}");
+            let result = run_in(dir.path(), &["transpile", "input.phs", "-t", target, "-o", &file]);
+            assert!(result.status.success(), "{target}: {}", stderr(&result));
+            assert!(stdout(&result).contains("Generated profile: default-script"));
+            let emitted = std::fs::read(dir.path().join(&file)).unwrap();
+            let explicit = run_in(
+                dir.path(),
+                &["transpile", "input.phs", "--static", "-t", target, "-o", &file],
+            );
+            assert!(explicit.status.success(), "{}", stderr(&explicit));
+            assert_eq!(emitted, std::fs::read(dir.path().join(&file)).unwrap());
+            let old = format!("Legacy.{ext}");
+            let legacy = run_in(
+                dir.path(),
+                &["transpile", "input.phs", "--legacy", "-t", target, "-o", &old],
+            );
+            assert!(
+                !legacy.status.success() && stderr(&legacy).contains(legacy_error),
+                "{}",
+                stderr(&legacy)
+            );
+            assert!(!dir.path().join(&old).exists());
+        }
+    }
+}
+
+#[test]
+fn default_translation_never_retries_an_unsupported_equation_in_legacy_mode() {
+    let dir = TempDir::new("default_refusal");
+    dir.write("input.phs", "x = 1\nlaw = \"y = {x} * 2\"\n");
+    let result = run_in(dir.path(), &["input.phs", "-t", "python", "-o", "out.py"]);
+    assert!(
+        !result.status.success() && stderr(&result).contains("dynamic equation"),
+        "{}",
+        stderr(&result)
+    );
+    assert!(!dir.path().join("out.py").exists());
+    dir.write("input.phs", "x = 1 m\n");
+    for args in ["--static --legacy", "--legacy --legacy", "--legacy --function x"] {
+        let mut cmd = vec!["transpile", "input.phs", "-o", "out.py"];
+        cmd.extend(args.split_whitespace());
+        let result = run_in(dir.path(), &cmd);
+        assert!(
+            !result.status.success() && stderr(&result).contains("--legacy"),
+            "{args}: {}",
+            stderr(&result)
+        );
+        assert!(!dir.path().join("out.py").exists());
+    }
+    let missing = run_in(dir.path(), &["transpile", "input.phs", "-o", "--legacy"]);
+    assert!(!missing.status.success() && stderr(&missing).contains("missing value"));
+    assert!(!dir.path().join("--legacy").exists());
+    let old = run_in(dir.path(), &["transpile", "--legacy", "input.phs", "-o", "out.py"]);
+    assert!(
+        old.status.success() && stdout(&old).contains("Generated profile: legacy-script"),
+        "{}",
+        stderr(&old)
+    );
 }

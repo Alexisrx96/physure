@@ -141,6 +141,16 @@ class QuantityStrictTest {
     // ---- dimensions: an error, never a number
 
     @Test
+    void incompatibleAdditionHasAPublicErrorCategory() {
+        PhysureException error = assertThrows(UnitMismatchException.class,
+                () -> q(1, "P").add(q(1, "St")));
+        assertTrue(error.getMessage().contains("St"));
+        PhysureException unknown = assertThrows(PhysureException.class,
+                () -> q(1, "not_a_unit").add(q(1, "m")));
+        assertFalse(unknown instanceof UnitMismatchException);
+    }
+
+    @Test
     void incompatibleQuantitiesDoNotAddOrSubtract() {
         Quantity metre = q(1, "m");
         for (Quantity other : new Quantity[] {q(1, "s"), q(1, "kg"), q(5, "")}) {

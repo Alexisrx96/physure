@@ -1,6 +1,4 @@
-use physure_script::codegen::java::JavaTranspiler;
-use physure_script::codegen::python::PythonTranspiler;
-use physure_script::codegen::{transpile, CodeGenerator, Target};
+use physure_script::codegen::{transpile, Target};
 use physure_script::interpreter::PhsInterpreter;
 use physure_script::parser::parse_phs;
 use std::fs;
@@ -290,27 +288,14 @@ fn test_java_bool_assert_transpiler_compiles_and_runs() {
         return;
     }
 
-    // Both cases below call `JavaTranspiler::generate_program` directly instead of going
-    // through the public `transpile()` entry point. `transpile()` first runs the WHOLE
-    // program through the real interpreter (`compile_equations_to_functions`, to resolve any
-    // `solve()`-defined equations) before codegen ever sees it -- so for a script whose
-    // `assert` condition is fully determined by literals (as every PHS script's is: there is
-    // no external/runtime input), a genuinely-failing `assert` fails during THAT eager
-    // interpreter pass and `transpile()` itself returns `Err` before emitting any Java at all
-    // (confirmed empirically: swapping in `transpile()` here made `Case 2` panic on `.unwrap()`
-    // with the interpreter's own "assert failed: boom", never reaching codegen). Calling
-    // `generate_program` directly is the same thing `java.rs`'s own unit tests already do for
-    // every assert-shape test, and neither case here defines an equation via `solve()`, so
-    // skipping that prepass changes nothing about what's being proven: real Java source, really
-    // compiled by `javac`, really executed by `java`.
-
+    // A failing assertion must reach Java through the public translation path.
     // Case 1: passes at runtime. Exercises a non-tail Assignment AND a non-tail
     // `assert(...)` followed by more statements, both inside the same function body (the
     // double-semicolon path described above), plus a top-level BoolWithMessage assert.
     let passing_script =
         "fn compute(x) =\n  y = x * 2.0\n  assert(y > 0.0 m, \"y must be positive\")\n  z = y + 1.0 m\n  z\nresult = compute(5.0 m)\nok = 1.0 m > 0.0 m\nassert(ok, \"should hold\")\n";
     let program = parse_phs(passing_script).unwrap();
-    let java_code = JavaTranspiler::new("BoolAssertPass").generate_program(&program).unwrap();
+    let java_code = transpile(&program, Target::JavaWithClass("BoolAssertPass".into())).unwrap();
     assert!(
         !java_code.contains(";;"),
         "a non-tail statement inside a function body must not double-terminate:\n{java_code}"
@@ -351,7 +336,7 @@ fn test_java_bool_assert_transpiler_compiles_and_runs() {
     // message at runtime, not merely compile.
     let failing_script = "ok = 1.0 m > 2.0 m\nassert(ok, \"boom\")\n";
     let program2 = parse_phs(failing_script).unwrap();
-    let java_code2 = JavaTranspiler::new("BoolAssertFail").generate_program(&program2).unwrap();
+    let java_code2 = transpile(&program2, Target::JavaWithClass("BoolAssertFail".into())).unwrap();
     let gen_file2 = temp_dir.join("BoolAssertFail.java");
     fs::write(&gen_file2, &java_code2).unwrap();
     let compile_gen2 = Command::new("javac")
@@ -431,10 +416,7 @@ fn test_js_transpiler_syntax_validity() {
     }
 
     // Dedicated to this task: `not`/`and`/`or`, both `assert` arities in Bool form, and the
-    // pre-existing Quantities-shape `assert`/`exact_assert`, all in one script. Every
-    // condition is written to actually hold, since `transpile()` runs the whole program
-    // through the real interpreter first (to resolve any `solve()`-defined equations) and a
-    // genuinely-failing `assert` would fail during that eager pass, before codegen ever runs.
+    // pre-existing Quantities-shape `assert`/`exact_assert`, all in one script.
     let bool_and_logical_script = "a = 1.0 m > 0.0 m\nb = 2.0 m > 3.0 m\nc = a and not b\nd = a or b\nassert(c, \"c should hold\")\nassert(d)\nexact_assert(5.0 m, 5.0 m)\n";
     let program = parse_phs(bool_and_logical_script).unwrap();
     let js_code = transpile(&program, Target::JavaScript).unwrap();
@@ -522,10 +504,9 @@ fn test_python_bool_assert_survives_dash_o() {
 
     // A False boolean assertion with a message. Python's `assert` statement is stripped by
     // `-O`; the generated code must not depend on it (see the "Assertion emission" table in
-    // the design spec). Calling `PythonTranspiler.generate_program` directly avoids running
-    // the failing assertion through the interpreter pre-pass.
+    // the design spec).
     let program = parse_phs("assert(False, \"boom\")").unwrap();
-    let py_code = PythonTranspiler.generate_program(&program).unwrap();
+    let py_code = transpile(&program, Target::Python).unwrap();
     assert!(!py_code.contains("\nassert "), "must not emit a removable `assert` statement:\n{py_code}");
 
     for flag in [None, Some("-O")] {
@@ -593,7 +574,7 @@ fn test_java_bool_assert_fails_without_dash_ea() {
     }
 
     let program = parse_phs("assert(False, \"boom\")").unwrap();
-    let java_code = JavaTranspiler::new("BoolAssert").generate_program(&program).unwrap();
+    let java_code = transpile(&program, Target::JavaWithClass("BoolAssert".into())).unwrap();
     let gen_file = temp_dir.join("BoolAssert.java");
     fs::write(&gen_file, &java_code).unwrap();
 
