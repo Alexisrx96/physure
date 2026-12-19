@@ -1,4 +1,7 @@
 use super::*;
+use crate::config::{I18nLabels, PhysureConfig};
+use crate::html::{format_val_latex, printed_value_latex, steps_html};
+use physure_script::value::PlotData;
 use crate::latex::format_comparison_latex_expr;
 use physure_core::quantity::Quantity;
 use physure_core::units::RationalUnit;
@@ -10,6 +13,8 @@ fn i18n() -> I18nLabels {
 
 fn step(label: &str, latex: &str, value: PhsValue) -> ExecutionStep {
     ExecutionStep {
+        statement_index: 0,
+        line: None,
         label: label.to_string(),
         expr_code: label.to_string(),
         latex_expr: latex.to_string(),
@@ -102,7 +107,7 @@ fn the_steps_become_prose_figures_and_numbered_equations_in_order() {
     let html = steps_html(&steps, &i18n);
 
     assert!(html.contains("first &lt;b&gt;line&lt;/b&gt;<br/>second line"), "the prose is escaped, with its line breaks kept: {html}");
-    assert!(html.contains("\\[ n = 3 \\quad = 3.0 \\]") || html.contains("\\[ n = 3 \\quad = 3 \\]"), "{html}");
+    assert!(html.contains("\\[ n = 3 = 3.0 \\]") || html.contains("\\[ n = 3 = 3 \\]"), "{html}");
     assert!(html.contains("<div class=\"latex-eq-num\">(1)</div>") && html.contains("<div class=\"latex-eq-num\">(2)</div>"));
     assert!(!html.contains("(3)</div>"), "figures and prose are not numbered as equations: {html}");
     assert!(html.contains(&format!("<strong>{} 1.</strong> Speed &amp; time.", i18n.fig_prefix)), "{html}");
@@ -122,34 +127,34 @@ fn a_comparison_is_shown_with_the_verdict_of_its_result() {
     let measured = step("c", &comparison, PhsValue::Quantity(Quantity::new_scalar(1.0, 0.0, RationalUnit::dimensionless(), None, None)));
 
     let holds_html = steps_html(&[holds], &i18n);
-    assert!(holds_html.contains("2 < 3") && holds_html.contains(i18n.true_word), "{holds_html}");
+    assert!(holds_html.contains("2 &lt; 3") && holds_html.contains(i18n.true_word), "{holds_html}");
     let fails_html = steps_html(&[fails], &i18n);
     assert!(fails_html.contains("2 \\geq 3") && fails_html.contains(i18n.false_word), "{fails_html}");
     // a quantity above one half counts as true
-    assert!(steps_html(&[measured], &i18n).contains("2 < 3"));
+    assert!(steps_html(&[measured], &i18n).contains("2 &lt; 3"));
 }
 
 #[test]
 fn the_paper_has_the_metadata_of_the_script_the_steps_and_the_source() {
     let code = "# @title: Beam <study>\n# @author: Ada\n# @institution: Analytical Engines\n# @date: 1843\n# @abstract: Loads & limits.\nx = 1 m\n";
-    let page = live_paper("fallback", code, &[prose("A paragraph."), step("x", "x = 1", PhsValue::Number(1.0))]);
+    let page = report_page("fallback", code, &[prose("A paragraph."), step("x", "x = 1", PhsValue::Number(1.0))], "academic");
 
     assert!(page.starts_with("<!DOCTYPE html>"));
     assert!(page.contains("<title>Beam &lt;study&gt; &mdash; "), "{}", &page[..200.min(page.len())]);
     assert!(page.contains("<h1 class=\"paper-title\">Beam &lt;study&gt;</h1>"));
-    assert!(page.contains("Analytical Engines") && page.contains("Ada &bull; 1843 &bull; "));
+    assert!(page.contains("Analytical Engines") && page.contains("Ada &bull; Analytical Engines &bull; 1843 &bull; "));
     assert!(page.contains("<p>Loads &amp; limits.</p>"), "the abstract");
     assert!(page.contains("<p>A paragraph.</p>") && page.contains("x = 1"));
-    assert!(page.contains("# @abstract: Loads &amp; limits.\nx = 1 m"), "the source goes in the appendix, escaped");
+    assert!(page.contains("# @abstract: Loads &amp; limits.</code></li><li id=\"L6\"><code>x = 1 m"), "the source goes in the appendix, escaped");
     assert!(page.contains("renderMathInElement") && page.contains("katex"), "the page carries its own math renderer");
 }
 
 #[test]
 fn a_script_without_metadata_gets_the_title_it_is_given_and_a_default_header() {
-    let page = live_paper("My <script>", "x = 1\n", &[]);
+    let page = report_page("My <script>", "x = 1\n", &[], "academic");
     assert!(page.contains("<h1 class=\"paper-title\">My &lt;script&gt;</h1>"));
-    assert!(page.contains("Physure Scientific Live Manuscript") && page.contains("Physure Engine"));
-    assert!(!page.contains("latex-abstract\">"), "no abstract is shown when the script has none");
+    assert!(page.contains(i18n().manuscript_title) && !page.contains("Physure Scientific Live Manuscript"));
+    assert!(!page.contains("<aside>"), "no abstract is shown when the script has none");
     let year = chrono::Local::now().format("%Y").to_string();
     assert!(page.contains(&year), "the date is today's when the script has none");
 }

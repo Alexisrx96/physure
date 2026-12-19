@@ -1,3 +1,5 @@
+#[cfg(feature = "report-runtime")]
+mod report_runtime;
 mod error;
 mod phy_function;
 mod quantity;

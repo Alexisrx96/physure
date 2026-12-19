@@ -1,0 +1,76 @@
+/* Shared scientific controls, including when a report is opened from disk. */
+:root { accent-color: var(--accent) }
+summary { color: var(--accent); font-weight: 600; cursor: pointer }
+.analysis { font-size: .91rem; text-align: left; margin: 14px 0; background: #f4f8f9; padding: 12px 16px; border-radius: 5px }
+.calculation .analysis { grid-column: 1/-1; font-size: .85rem; background: transparent; padding: 0; margin: -6px 0 0 }
+.calculation .analysis summary { color: var(--muted); font-size: .8rem }
+.calculation .analysis[open] { padding: 14px; background: #f4f8f9 }
+.facts { display: grid; grid-template-columns: minmax(110px, 28%) 1fr; text-align: left; font-size: .88rem }
+.facts dt, .facts dd { border-bottom: 1px solid var(--line); margin: 0; padding: 8px 0 }
+.facts dt { color: var(--muted); padding-right: 10px }
+.facts dd { font: .87rem/1.5 var(--mono); overflow-wrap: anywhere }
+.shares > div, .interval { display: grid; align-items: center; gap: 14px; grid-template-columns: 24% 1fr 18%; margin-top: 12px }
+.shares meter { width: 100%; height: 18px }
+.interval > div {
+    display: flex; align-items: center; justify-content: space-between;
+    color: var(--accent); font: .83rem var(--mono); padding: 8px;
+    background: linear-gradient(90deg,#e9f6f3,#c1e6df,#e9f6f3); border-inline: 2px solid;
+}
+.interval b { color: var(--ink); text-align: center }
+.distribution { margin: 14px auto; max-width: 560px }
+.distribution svg, .study svg { display: block; width: 100% }
+.distribution small { display: block; text-align: center }
+figure details { text-align: left; margin: 12px 0 }
+figure details svg { margin-inline: auto }
+figure details button { padding: 0 }
+figure details button:focus-visible { box-shadow: 0 0 0 3px #c27920 }
+.plot-actions, .study { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 12px 0 }
+.plot-actions button, .study button { font: 600 .84rem system-ui; padding: 8px 12px }
+.plot-actions button[aria-pressed=true] { background: var(--accent) }
+.plot-actions input { flex: 1; min-width: 95px }
+.plot-actions output, .study output { display: block; flex-basis: 100%; text-align: left; font: .85rem/1.6 var(--mono) }
+.notes label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; text-align: left; font-size: .84rem }
+.notes input { flex: 1 }
+.curve { cursor: crosshair }
+#lab:empty, .study:empty, .live-plots:empty { display: none }
+#lab { padding: clamp(14px,3vw,30px); background: #f1f7f7; border: 1px solid #c6dedd; border-radius: 10px; margin-top: 22px }
+#lab h2 { margin: 0; border-bottom: 1px solid #bdd3d7 }
+.status { color: var(--muted); font-size: .88rem }
+.parameters, .live-output { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 12px; margin: 16px 0 }
+.parameters { grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)) }
+.parameters label { display: grid; grid-template-columns: minmax(0,1fr) auto; overflow-wrap: anywhere; align-items: center; gap: 8px; font-weight: 600; font-size: .87rem }
+.parameters input[type=range] { grid-row: 2; grid-column: 1/-1; width: 100%; margin: 0 }
+.parameters small { grid-row: 1; grid-column: 2; text-align: right; font-weight: 400 }
+.parameters input[type=number] { grid-column: 1/-1; min-width: 0; width: 100% }
+select, input:not([type=range]):not([type=checkbox]) { font: .9rem var(--mono); border: 1px solid #a9bfc7; border-radius: 5px; padding: 6px; max-width: 100%; background: white; color: var(--ink) }
+.live-output > div { background: white; padding: 12px 14px; border-left: 3px solid var(--accent) }
+.live-output b { display: block; font: bold 1.08rem/1.6 var(--mono); color: var(--ink) }
+.live-output small { color: var(--muted) }
+.live-plots iframe { width: 100%; height: clamp(280px,43vw,480px); margin-top: 12px; background: white }
+.study { padding: 14px; background: white; font: .88rem/1.6 var(--mono) }
+.study > div:not(.distribution), .study p { flex-basis: 100% }
+.study input { flex: 1; min-width: 80px }
+.interactive main, .interactive nav { max-width: 1180px }
+.interactive h1, .engineering h1 { font-family: system-ui,sans-serif; font-size: clamp(2rem,4vw,2.9rem) }
+.interactive main { padding-top: 40px }
+.engineering { --accent: #185596; background: #e7edf3 }
+.engineering main { padding: clamp(18px,4vw,42px) }
+.engineering h2 { font: 600 1.12rem var(--mono) }
+.engineering .calculation { padding: 9px 0; gap: 9px }
+.engineering .latex-prose { font: 1rem/1.55 system-ui }
+@media (max-width:660px) {
+    .interval { grid-template-columns: 1fr auto; gap: 6px }
+    .interval > div { grid-row: 2; grid-column: 1/-1; font-size: .72rem }
+    .facts { grid-template-columns: 1fr }
+    .facts dt { border: none; font-weight: bold; padding-bottom: 0 }
+    figure details > div { max-width: 100% }
+}
+@media print {
+    .interactive main,.engineering main { padding:0 }
+    .parallel .sample { display: inline !important }
+    #lab, .plot-actions, .notes button, .crosshair, figure details { display:none }
+    .analysis, .interval, .distribution { break-inside: avoid }
+    .calculation .analysis:not([open]) { display: none }
+    #evidence { break-before: page }
+    .facts dd { font-size: .78rem }
+}

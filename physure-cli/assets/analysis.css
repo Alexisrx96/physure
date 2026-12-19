@@ -1,0 +1,13 @@
+.inspect select { max-width: 100%; padding: 5px }
+.inspect label { min-width: 0; max-width: 100% }
+.inspect .plot-actions input[type=checkbox] { min-width: 0 }
+.inspect input[type=range], .inspect svg { display: block; width: 100%; margin-block: 10px }
+.inspect input[hidden] { display:none }
+.inspect button { padding: 7px 12px; margin-right: 8px }
+.inspect svg { max-width: 720px }
+.inspect .brush { touch-action: none; cursor: crosshair }
+@media screen {
+    svg.parallel.brushing .sample:not(.brushed) { opacity: .12 }
+    svg.parallel.brushing .sample.brushed { opacity: 1 }
+    svg.parallel.brushing .brushed polyline { stroke-width: 4 }
+}

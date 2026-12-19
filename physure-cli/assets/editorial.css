@@ -1,0 +1,220 @@
+:root {
+  --pub-navy: #1b365d;
+  --pub-teal: #0d7377;
+  --pub-accent: var(--pub-teal);
+  --pub-ink: #1e293b;
+  --pub-muted: #475569;
+  --pub-border: #cbd5e1;
+  --pub-bg-soft: #f8fafc;
+}
+
+.pub-profile-journal body {
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.55;
+  color: var(--pub-ink);
+}
+
+.pub-profile-technical body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  color: var(--pub-ink);
+}
+
+.pub-profile-textbook body {
+  font-family: "Palatino Linotype", Palatino, Georgia, serif;
+  line-height: 1.65;
+  color: var(--pub-ink);
+}
+
+.pub-brand-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border-left: 4px solid var(--pub-accent);
+  background: var(--pub-bg-soft);
+}
+
+.pub-brand-name {
+  font-weight: 700;
+  color: var(--pub-navy);
+}
+
+.pub-profile-badge {
+  font-size: 0.85rem;
+  color: var(--pub-muted);
+  text-transform: capitalize;
+}
+
+.pub-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.pub-ctrl-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--pub-navy);
+}
+
+.pub-btn {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--pub-border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--pub-navy);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.pub-btn[aria-pressed="true"],
+.pub-btn-primary {
+  background: var(--pub-accent);
+  border-color: var(--pub-accent);
+  color: #fff;
+}
+
+.pub-section-title {
+  margin: 1rem 0 0.5rem;
+  color: var(--pub-navy);
+  border-bottom: 1px solid var(--pub-border);
+  padding-bottom: 0.25rem;
+}
+
+.pub-subtitle {
+  margin: 0.65rem 0 0.3rem;
+  font-size: 0.92rem;
+  color: var(--pub-navy);
+}
+
+.pub-muted {
+  color: var(--pub-muted);
+  font-size: 0.9rem;
+}
+
+.pub-sym-link,
+.pub-cite-link {
+  color: var(--pub-accent);
+  text-decoration: none;
+}
+
+.pub-sym-link:hover,
+.pub-cite-link:hover {
+  text-decoration: underline;
+}
+
+.pub-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 0.35rem 0;
+}
+
+.pub-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.pub-table th,
+.pub-table td {
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--pub-border);
+  vertical-align: top;
+}
+
+.pub-table th {
+  background: var(--pub-bg-soft);
+  color: var(--pub-navy);
+  font-weight: 600;
+}
+
+.pub-code {
+  display: block;
+  padding: 0.4rem 0.55rem;
+  background: var(--pub-bg-soft);
+  border: 1px solid var(--pub-border);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.84rem;
+  overflow-x: auto;
+}
+
+.pub-diag-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.pub-badge {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 3px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.pub-status-verified { background: #e6f4f1; color: #0f5132; }
+.pub-status-failed { background: #fdecec; color: #842029; }
+.pub-status-inconclusive { background: #fff4e5; color: #664d03; }
+.pub-status-untested { background: #eef2f6; color: #475569; }
+
+.pub-bib-list {
+  padding-left: 1.4rem;
+  font-size: 0.9rem;
+}
+
+.pub-bib-key {
+  font-weight: 600;
+  color: var(--pub-navy);
+}
+
+@media (max-width: 640px) {
+  .pub-table th,
+  .pub-table td {
+    padding: 0.3rem 0.35rem;
+    font-size: 0.82rem;
+  }
+}
+
+@media print {
+  .pub-controls,
+  .pub-btn,
+  #certificate button {
+    display: none !important;
+  }
+
+  .pub-brand-bar,
+  .pub-conclusions,
+  #diagnostics,
+  #bibliography,
+  #certificate {
+    break-inside: avoid;
+  }
+
+  .pub-long-calc {
+    break-inside: auto !important;
+  }
+
+  .pub-table thead {
+    display: table-header-group;
+  }
+
+  .pub-table tr {
+    break-inside: avoid;
+  }
+
+  .pub-sym-link,
+  .pub-cite-link {
+    color: #000;
+    text-decoration: none;
+  }
+}

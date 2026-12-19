@@ -1,0 +1,29 @@
+#lab .scenario-tools, #lab .playback, #lab .extrema {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font: 500 .85rem/1.5 system-ui, sans-serif;
+}
+#lab .scenario-tools button, #lab .extrema button {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid currentColor;
+    padding: 6px 11px;
+}
+#lab .scenario-tools button:hover, #lab .extrema button:hover { background: #d5efec; color: #073331 }
+#lab button:disabled { opacity: .55; cursor: wait }
+#lab .scenario-summary details { overflow-x: auto }
+#lab .scenario-summary table { width: 100%; text-align: right; border-collapse: collapse; font: .85rem var(--mono) }
+#lab .scenario-summary :is(th,td) { padding: 10px 6px; border-bottom: 1px solid var(--line) }
+#lab .scenario-summary th:first-child { text-align: left }
+#lab .scenario-summary td:last-child { color: var(--accent); font-weight: bold }
+#lab .playback { padding: 9px; background: #f1f7f7 }
+#lab .playback input { accent-color: #006e66; min-width: 100px }
+#lab .playback button:first-child { min-width: 70px }
+#lab .study .rate { font: .86rem/1.5 system-ui, sans-serif; color: #384e60 }
+#lab .study .track { max-height: 125px }
+@media(max-width:600px){
+    #lab .playback input { flex-basis: 100%; order: 1 }
+    #lab .scenario-summary table { font-size: .75rem }
+}

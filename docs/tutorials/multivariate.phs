@@ -1,0 +1,11 @@
+# docs/tutorials/multivariate.phs
+# Multivariate trade-space example: mass, cost, and power across design points
+use * from plot
+
+# Reference baseline parameters
+mass = 2 kg
+power = 18 W
+
+# Trade-space samples: (Mass [kg], Cost [USD], Power [W])
+# Includes Pareto-efficient points, dominated points, and a tied duplicate
+plot_nd(vector(vector(1.2, 185, 14.0), vector(1.5, 160, 15.5), vector(1.5, 160, 15.5), vector(2.0, 120, 18.0), vector(2.4, 145, 21.0), vector(2.8, 105, 22.5), vector(3.1, 130, 24.0), vector(3.6, 95, 27.0)), "Design Trade Space", vector("Mass", "Cost", "Power"))

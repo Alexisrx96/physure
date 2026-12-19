@@ -1,0 +1,19 @@
+# @title: Simple Pendulum Oscillation Report
+# @abstract: Small-angle simple pendulum period and frequency derived from measured length and gravitational acceleration.
+
+use * from plot
+
+# @section: Initial conditions
+length = 1.0 +/- 0.01 m
+gravity = 9.81 m/s^2
+
+# @section: Oscillation period
+fn swing(x) = 2 * 3.141592653589793 * sqrt(x / gravity)
+ratio = length / gravity
+period = 2 * 3.141592653589793 * sqrt(ratio)
+frequency = 1 / period
+
+"The oscillation period is derived in [eq:period], and its scaling with length is plotted in [fig:1]."
+
+lengths = vector(0.5 m, 1.0 m, 1.5 m, 2.0 m)
+plot(lengths, vector(swing(0.5 m), swing(1.0 m), swing(1.5 m), swing(2.0 m)), "Period by length")

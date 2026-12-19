@@ -1,0 +1,149 @@
+.mv-panel {
+  margin-top: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #102a43;
+}
+.mv-panel > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #102a43;
+  padding: 0.5rem 0.75rem;
+}
+.mv-body {
+  padding: 0.5rem 0.75rem 0.85rem;
+  display: grid;
+  gap: 1rem;
+}
+.mv-section {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.65rem;
+}
+.mv-heading {
+  margin: 0 0 0.45rem;
+  font-size: 0.92rem;
+  color: #102a43;
+}
+.mv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+.mv-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+}
+.mv-label {
+  color: #334e68;
+  font-weight: 500;
+}
+.mv-select {
+  font: inherit;
+  color: #102a43;
+  background: #ffffff;
+  border: 1px solid #9fb3c8;
+  border-radius: 4px;
+  padding: 0.2rem 0.4rem;
+}
+.mv-select:focus-visible,
+.mv-pt-pareto:focus-visible,
+.mv-pt-dom:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+.mv-svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  background: #ffffff;
+  border: 1px solid #d9e2ec;
+  border-radius: 4px;
+}
+.mv-gridline {
+  stroke: #e2e8f0;
+  stroke-width: 1;
+}
+.mv-frame {
+  fill: none;
+  stroke: #9fb3c8;
+  stroke-width: 1;
+}
+.mv-axis {
+  font-size: 10px;
+  fill: #334e68;
+}
+.mv-leaf {
+  font-size: 9px;
+  font-weight: 600;
+}
+.mv-front-line {
+  fill: none;
+  stroke: #0f766e;
+  stroke-width: 1.8;
+  stroke-dasharray: 4 2;
+}
+.mv-pt-pareto {
+  fill: #0f766e;
+  stroke: #ffffff;
+  stroke-width: 1;
+}
+.mv-pt-dom {
+  fill: #9fb3c8;
+}
+.mv-note {
+  margin: 0.35rem 0;
+  font-size: 0.82rem;
+  color: #486581;
+}
+.mv-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.mv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  background: #ffffff;
+}
+.mv-table th,
+.mv-table td {
+  border: 1px solid #d9e2ec;
+  padding: 0.3rem 0.45rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.mv-table th:first-child,
+.mv-table td:first-child {
+  text-align: left;
+  color: #102a43;
+}
+.mv-table thead th {
+  background: #f0f4f8;
+  color: #102a43;
+}
+.mv-row-pareto {
+  background: #f0fdfa;
+}
+.mv-badge {
+  color: #0f766e;
+  font-weight: 600;
+}
+@media print {
+  .mv-controls {
+    display: none !important;
+  }
+  .mv-panel {
+    background: #ffffff;
+    border-color: #9fb3c8;
+    break-inside: avoid;
+  }
+  .mv-section {
+    break-inside: avoid;
+  }
+}

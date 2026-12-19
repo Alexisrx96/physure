@@ -1,0 +1,63 @@
+# docs/tutorials/illustrations.phs
+# Opt-in scientific illustrations covering all nine supported diagram types.
+# @title: Scientific illustrations across nine diagram types
+# @abstract: Nine opt-in diagrams covering free-body forces, projectile motion, a series circuit, a P-V curve, a thin lens, Venturi flow, a damped oscillator, the magnetic field around a wire, and an elliptical orbit.
+
+# 1. Free-body force vectors
+fb_mass = 5 kg
+fb_g = 9.81 m/s^2
+fb_applied = 32 N
+fb_friction = 12 N
+# @diagram: free-body fb_mass fb_g fb_applied fb_friction
+
+# 2. Projectile trajectory
+proj_v0 = 24 m/s
+proj_angle = 40 deg
+proj_g = 9.81 m/s^2
+proj_y0 = 2 m
+# @diagram: projectile proj_v0 proj_angle proj_g proj_y0
+
+# 3. Series resistor circuit
+circ_v = 12 V
+circ_r1 = 100 ohm
+circ_r2 = 220 ohm
+circ_r3 = 150 ohm
+# @diagram: circuit circ_v circ_r1 circ_r2 circ_r3
+
+# 4. Thermodynamic P-V curve
+pv_p1 = 250 kPa
+pv_v1 = 2 L
+pv_v2 = 6 L
+pv_gamma = 1.4
+# @diagram: pv-curve pv_p1 pv_v1 pv_v2 pv_gamma
+
+# 5. Ray optics thin lens
+lens_f = 12 cm
+lens_do = 30 cm
+lens_ho = 4 cm
+# @diagram: thin-lens lens_f lens_do lens_ho
+
+# 6. Fluid flow (Venturi)
+flow_d1 = 10 cm
+flow_d2 = 5 cm
+flow_v1 = 1.5 m/s
+flow_rho = 1000 kg/m^3
+# @diagram: fluid-flow flow_d1 flow_d2 flow_v1 flow_rho
+
+# 7. Oscillator phase portrait
+osc_m = 0.5 kg
+osc_k = 18 N/m
+osc_c = 0.6 N*s/m
+osc_x0 = 0.2 m
+osc_v0 = 0 m/s
+# @diagram: phase-portrait osc_m osc_k osc_c osc_x0 osc_v0
+
+# 8. Magnetic field around wire
+mag_i = 15 A
+mag_r = 4 cm
+# @diagram: magnetic-wire mag_i mag_r
+
+# 9. Elliptical orbit
+orb_a = 2.244e11 m
+orb_e = 0.35
+# @diagram: orbit orb_a orb_e

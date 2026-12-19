@@ -1,0 +1,20 @@
+# docs/tutorials/studio.phs
+# Constant-acceleration motion parameters for dual-pane Studio inspection
+# @title: Constant-acceleration motion
+# @abstract: Displacement and velocity of a body starting at 2 m/s with 1.5 m/s^2 acceleration, computed analytically.
+
+use * from plot
+
+speed = 2 m/s
+acceleration = 1.5 m/s^2
+
+fn distance_at(t) = speed * t + acceleration * t^2 / 2
+fn velocity_at(t) = speed + acceleration * t
+
+t = vector(0 s, 1 s, 2 s, 3 s, 4 s, 5 s, 6 s, 7 s, 8 s)
+
+# Displacement x(t) [m] over time t [s]
+plot(t, distance_at(t), "Displacement vs Time [s]")
+
+# Velocity v(t) [m/s] over the same time axis t [s]
+plot(t, velocity_at(t), "Velocity vs Time [s]")

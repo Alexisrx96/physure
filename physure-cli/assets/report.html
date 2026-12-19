@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} &mdash; {document}</title>
+<style>{KATEX_CSS}
+{styles}
+{science_styles}
+{lab_styles}
+{analysis_styles}
+{journal_styles}</style>
+<script>{KATEX_JS}</script>
+<script>{AUTO_RENDER_JS}</script>
+</head>
+<body class="{theme}">
+<nav>
+  <a href="#top" class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 15h5l4-11 4 20 4-11h5"/></svg>Physure</a>
+  <a href="#source">{source_label}</a>
+  <button onclick="window.print()">{print_label}</button>
+</nav>
+<main id="top">
+<header>
+  <div class="eyebrow">{document}</div>
+  <h1 class="paper-title">{title}</h1>
+  <div class="meta">{metadata}</div>
+</header>
+{abstract_html}
+<div id="overview"></div>
+<div id="review"></div>
+<div id="lab"></div>
+<div id="figures" hidden></div>
+<section id="calculations">
+  <h2>{evaluations}</h2>
+  {content}
+</section>
+<section id="source">
+  <h2>{appendix}<a download="report.phs" href="data:text/plain;charset=utf-8;base64,{source_data}">↓ PHS</a></h2>
+  <ol>{lines}</ol>
+</section>
+<section id="evidence"></section>
+<footer>Physure &nbsp; / &nbsp; v{version}</footer>
+</main>
+<script>
+for (const block of document.querySelectorAll('.latex-eq-main, .latex-prose')) {{
+    renderMathInElement(block, {{
+        delimiters: [
+            {{left: '\\[', right: '\\]', display: true}},
+            {{left: '\\(', right: '\\)', display: false}}
+        ],
+        throwOnError: false
+    }});
+}}
+const run = {evidence};
+{surface}
+{relationships}
+{tools}
+{parallel}
+{science}
+{analysis}
+{fields}
+{sequence}
+{journal}
+const runtime = {runtime};
+{lab}
+</script>
+</body>
+</html>

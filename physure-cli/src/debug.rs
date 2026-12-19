@@ -160,7 +160,7 @@ fn print_locals(ctx: &DebugContext) {
     };
     for name in &frame.declared {
         if let Some(val) = ctx.env.get(name) {
-            RichRenderer::render_variable_card(name, val, None);
+            RichRenderer::render_variable_card(None, name, val, None);
         }
     }
 }
@@ -173,7 +173,7 @@ fn print_globals(ctx: &DebugContext) {
         .unwrap_or_default();
     for (name, val) in ctx.env {
         if !local_names.contains(name.as_str()) {
-            RichRenderer::render_variable_card(name, val, None);
+            RichRenderer::render_variable_card(None, name, val, None);
         }
     }
 }

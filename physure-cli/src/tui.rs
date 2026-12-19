@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::io;
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
@@ -9,7 +8,7 @@ use ratatui::{
     backend::{Backend, CrosstermBackend},
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
-    widgets::{Block, Borders, Paragraph, Row, Table, TableState},
+    widgets::{Block, Borders, Paragraph, Row, Table, TableState, Wrap},
     Frame, Terminal,
 };
 use physure_script::value::{PhsValue, PlotData};
@@ -27,7 +26,7 @@ fn system_clipboard(text: &str) -> bool {
 /// the line of text at the bottom.
 struct DashboardState {
     table_state: TableState,
-    code_scroll: u16,
+    code_scroll: usize,
     status_msg: String,
     set_clipboard: SetClipboard,
 }
@@ -45,7 +44,7 @@ impl DashboardState {
         DashboardState {
             table_state,
             code_scroll: 0,
-            status_msg: String::from("Nav: ▲/▼ (Select Step) | w/s (Scroll Code) | 'c' (Copy) | 'q' (Quit)"),
+            status_msg: String::from("Nav: ▲/▼ step   w/s source   c copy   q quit"),
             set_clipboard,
         }
     }
@@ -77,7 +76,7 @@ impl DashboardState {
         let Some(step) = self.table_state.selected().and_then(|idx| steps.get(idx)) else {
             return;
         };
-        let copy_str = format!("{} = {}", step.label, step.value);
+        let copy_str = format!("{} = {}", step.label, step.display_value());
         if (self.set_clipboard)(&copy_str) {
             self.status_msg = format!("Copied to clipboard: {}", copy_str);
         }
@@ -91,12 +90,17 @@ impl DashboardState {
             KeyCode::Up => self.select_previous(steps.len()),
             KeyCode::Char('w') | KeyCode::PageUp => self.code_scroll = self.code_scroll.saturating_sub(1),
             KeyCode::Char('s') | KeyCode::PageDown => {
-                if (self.code_scroll as usize) + 1 < code_line_count {
+                if self.code_scroll + 1 < code_line_count {
                     self.code_scroll += 1;
                 }
             }
             KeyCode::Char('c') => self.copy_selected(steps),
             _ => {}
+        }
+        if matches!(key, KeyCode::Up | KeyCode::Down) {
+            if let Some(line) = self.table_state.selected().and_then(|i| steps.get(i)).and_then(|s| s.line) {
+                self.code_scroll = line.saturating_sub(1);
+            }
         }
         true
     }
@@ -110,8 +114,8 @@ fn detail_text(step: Option<&ExecutionStep>) -> String {
     match &step.value {
         PhsValue::Quantity(q) => {
             format!(
-                "Target: {}\nExpr: {}\nValue: {}\nUnit: {}\nRepr: {}",
-                step.label, step.expr_code, q, q.unit.__repr__(), q
+                "Target: {}\nExpr: {}\nValue: {}\nUnit: {}",
+                step.label, step.expr_code, step.display_value(), q.unit.__repr__()
             )
         }
         PhsValue::Plot(PlotData { title, ascii, .. }) => {
@@ -131,7 +135,7 @@ fn step_rows(steps: &[ExecutionStep]) -> Vec<Row<'static>> {
     steps
         .iter()
         .map(|step| {
-            let val_str = step.value.to_string();
+            let val_str = step.display_value();
             let truncated_val = if val_str.chars().count() > 30 {
                 format!("{}...", val_str.chars().take(27).collect::<String>())
             } else {
@@ -146,27 +150,26 @@ fn draw_dashboard(f: &mut Frame<'_>, code_lines: &[&str], steps: &[ExecutionStep
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3),
-            Constraint::Min(12),
-            Constraint::Length(3),
+            Constraint::Length(1),
+            Constraint::Min(6),
+            Constraint::Length(1),
         ])
         .split(f.area());
 
     let header = Paragraph::new(format!(
-        "Physure TUI Dashboard v{} — Interactive Physical Computation",
-        env!("CARGO_PKG_VERSION")
+        "Physure  v{}    /    {} results",
+        env!("CARGO_PKG_VERSION"), steps.len()
     ))
-        .style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
-        .block(Block::default().borders(Borders::ALL).title("Physure Interactive Inspector"));
+        .style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD));
     f.render_widget(header, chunks[0]);
 
     let main_chunks = Layout::default()
-        .direction(Direction::Horizontal)
+        .direction(if f.area().width < 95 { Direction::Vertical } else { Direction::Horizontal })
         .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
         .split(chunks[1]);
 
     // Code View Panel
-    let code_visible_lines: Vec<&str> = code_lines.iter().skip(state.code_scroll as usize).copied().collect();
+    let code_visible_lines: Vec<&str> = code_lines.iter().skip(state.code_scroll).copied().collect();
     let code_block = Paragraph::new(code_visible_lines.join("\n"))
         .style(Style::default().fg(Color::Gray))
         .block(Block::default().borders(Borders::ALL).title(format!("PHS Script (Line {})", state.code_scroll + 1)));
@@ -180,7 +183,7 @@ fn draw_dashboard(f: &mut Frame<'_>, code_lines: &[&str], steps: &[ExecutionStep
 
     // Table of Calculation Steps
     let table = Table::new(step_rows(steps), [Constraint::Percentage(25), Constraint::Percentage(35), Constraint::Percentage(40)])
-        .header(Row::new(vec!["Label", "Expression", "Value"]).style(Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)))
+        .header(Row::new(vec!["Label", "Expression", "Value"]).style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)))
         .highlight_style(Style::default().bg(Color::Cyan).fg(Color::Black).add_modifier(Modifier::BOLD))
         .highlight_symbol("▸ ")
         .block(Block::default().borders(Borders::ALL).title("Calculations & Steps"));
@@ -190,13 +193,12 @@ fn draw_dashboard(f: &mut Frame<'_>, code_lines: &[&str], steps: &[ExecutionStep
     // Inspection Detail Card
     let selected_idx = state.table_state.selected().unwrap_or(0);
     let detail_card = Paragraph::new(detail_text(steps.get(selected_idx)))
-        .style(Style::default().fg(Color::Green))
+        .wrap(Wrap { trim: false })
         .block(Block::default().borders(Borders::ALL).title("Selected Step Details"));
     f.render_widget(detail_card, right_chunks[1]);
 
     let footer = Paragraph::new(state.status_msg.as_str())
-        .style(Style::default().fg(Color::Yellow))
-        .block(Block::default().borders(Borders::ALL).title("Keyboard Actions"));
+        .style(Style::default().fg(Color::Cyan));
     f.render_widget(footer, chunks[2]);
 }
 
@@ -221,7 +223,7 @@ fn run_dashboard<B: Backend>(
     }
 }
 
-pub fn run_tui(code: &str, steps: &[ExecutionStep], _vars: &HashMap<String, PhsValue>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run_tui(code: &str, steps: &[ExecutionStep]) -> Result<(), Box<dyn std::error::Error>> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;

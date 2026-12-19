@@ -1,0 +1,20 @@
+# @title: Height field in a layered scalar surface
+# @abstract: Four depth slices of a steady 3D scalar field giving height in metres on identical horizontal grids. The peak shifts diagonally and decays with depth.
+
+# @volume: 1 2 3 4
+
+use * from plot
+peak = 10 m
+spread = 4 m
+shift = 0.8 m
+decay = 1.6 m
+
+fn layer0(x,y) = peak - (x^2 + y^2) / spread
+fn layer1(x,y) = (peak - decay) - ((x - shift)^2 + (y - shift)^2) / spread
+fn layer2(x,y) = (peak - 2 * decay) - ((x - 2 * shift)^2 + (y - 2 * shift)^2) / spread
+fn layer3(x,y) = (peak - 3 * decay) - ((x - 3 * shift)^2 + (y - 3 * shift)^2) / spread
+
+plot3d(layer0, x: -3 m .. 3 m, y: -3 m .. 3 m, title: "Depth slice 0")
+plot3d(layer1, x: -3 m .. 3 m, y: -3 m .. 3 m, title: "Depth slice 1")
+plot3d(layer2, x: -3 m .. 3 m, y: -3 m .. 3 m, title: "Depth slice 2")
+plot3d(layer3, x: -3 m .. 3 m, y: -3 m .. 3 m, title: "Depth slice 3")
