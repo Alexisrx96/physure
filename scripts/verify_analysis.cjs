@@ -27,6 +27,7 @@ execFileSync('target/debug/phs'+(windows?'.exe':''),[source,'--html','--no-open'
         // fallback
         const curve=p.locator('#figure-1 .inspect');
         await curve.locator('summary').click();
+        await curve.locator('dd').nth(2).waitFor({ state: 'visible' });
         assert.deepEqual(await curve.locator('dd').allTextContents().then(a=>a.slice(1)),['2','10']);
         await curve.getByLabel('Overlay').selectOption('1');
         await curve.getByLabel('Log y').check();
