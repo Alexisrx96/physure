@@ -1,0 +1,149 @@
+/* Skip link for keyboard users */
+.a11y-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10000;
+  padding: 0.625rem 1rem;
+  background: Canvas;
+  color: CanvasText;
+  border: 2px solid currentColor;
+  border-radius: 0.375rem;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.a11y-skip-link:focus,
+.a11y-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Accessible keyboard focus indicators */
+:where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+#calculations:focus {
+  outline: none;
+}
+
+/* Touch targets on coarse pointers and narrow viewports */
+@media (pointer: coarse), (max-width: 720px) {
+  :where(button, summary, input[type="range"], select, .a11y-skip-link) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  #lab,
+  #sequence,
+  .plot-actions {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+}
+
+/* Narrow screen resilience */
+@media (max-width: 640px) {
+  nav {
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  dialog {
+    max-width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+    overflow: auto;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* High contrast and forced colors */
+@media (prefers-contrast: more) {
+  :where(button, summary, input, select, dialog, details) {
+    border-width: 2px;
+  }
+
+  :where(a, button, summary, input, select, [tabindex]):focus-visible {
+    outline-width: 3px;
+    outline-offset: 3px;
+  }
+}
+
+@media (forced-colors: active) {
+  .a11y-skip-link,
+  :where(button, summary, input, select, dialog) {
+    border: 1px solid ButtonText;
+    forced-color-adjust: auto;
+  }
+
+  :where(a, button, summary, input, select, [tabindex]):focus-visible {
+    outline: 3px solid Highlight;
+  }
+}
+
+@media print {
+  .a11y-skip-link {
+    display: none !important;
+  }
+
+  body {
+    font-size: 10.5pt;
+  }
+
+  .pub-table-wrap,
+  .pub-code {
+    overflow: visible !important;
+    width: auto !important;
+  }
+
+  .pub-table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    font-size: 9pt !important;
+  }
+
+  .pub-table th,
+  .pub-table td {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: normal;
+    padding: 0.2rem 0.3rem;
+  }
+
+  .pub-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  #diagnostics {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .pub-table thead,
+  .pub-table tfoot {
+    display: table-header-group;
+  }
+
+  .pub-table tfoot {
+    display: table-footer-group;
+  }
+
+  .pub-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}

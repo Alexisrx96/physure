@@ -1,0 +1,198 @@
+.sci-diag-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.sci-diag-card {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.75rem 0.9rem;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.sci-diag-error {
+  border-color: #b91c1c;
+  background: #fef2f2;
+}
+
+.sci-diag-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.sci-diag-header {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: #142947;
+}
+
+.sci-diag-error .sci-diag-header {
+  color: #991b1b;
+}
+
+.sci-diag-err-msg {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: #7f1d1d;
+}
+
+.sci-diag-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.sci-diag-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+}
+
+.sci-diag-meta {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #334155;
+}
+
+.sci-diag-label {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  fill: #142947;
+}
+
+.sci-diag-tick {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  fill: #475569;
+}
+
+.sci-diag-body-lbl {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  fill: #ffffff;
+}
+
+.sci-diag-axis {
+  stroke: #64748b;
+  stroke-width: 1.4;
+}
+
+.sci-diag-surface {
+  stroke: #475569;
+  stroke-width: 2;
+}
+
+.sci-diag-guide {
+  stroke: #94a3b8;
+  stroke-width: 1.1;
+  stroke-dasharray: 4 3;
+  fill: none;
+}
+
+.sci-diag-body {
+  fill: #142947;
+  stroke: #0f172a;
+  stroke-width: 1.4;
+}
+
+.sci-diag-vec-navy {
+  stroke: #142947;
+  stroke-width: 2.2;
+  fill: none;
+}
+
+.sci-diag-vec-teal {
+  stroke: #0e7490;
+  stroke-width: 2.2;
+  fill: none;
+}
+
+.sci-diag-curve-teal {
+  stroke: #0e7490;
+  stroke-width: 2.2;
+  fill: none;
+}
+
+.sci-diag-curve-navy-dash {
+  stroke: #142947;
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+  fill: none;
+}
+
+.sci-diag-fill-teal {
+  fill: rgba(14, 116, 144, 0.14);
+  stroke: none;
+}
+
+.sci-diag-wire {
+  stroke: #142947;
+  stroke-width: 1.8;
+  fill: none;
+}
+
+.sci-diag-pipe {
+  stroke: #142947;
+  stroke-width: 2.2;
+  fill: none;
+}
+
+.sci-diag-ray {
+  stroke: #0e7490;
+  stroke-width: 1.6;
+  fill: none;
+}
+
+.sci-diag-ray-dash {
+  stroke: #0e7490;
+  stroke-width: 1.4;
+  stroke-dasharray: 4 3;
+  fill: none;
+}
+
+.sci-diag-dot-navy {
+  fill: #142947;
+}
+
+.sci-diag-dot-teal {
+  fill: #0e7490;
+}
+
+.sci-diag-arrow-navy {
+  fill: #142947;
+}
+
+.sci-diag-arrow-teal {
+  fill: #0e7490;
+}
+
+.sci-diag-arrow-muted {
+  fill: #64748b;
+}
+
+@media print {
+  .sci-diag-section {
+    display: block !important;
+  }
+  .sci-diag-card {
+    display: block !important;
+    margin-bottom: 0.75rem;
+    background: #ffffff;
+    border-color: #94a3b8;
+  }
+  .sci-diag-actions {
+    display: none !important;
+  }
+}

@@ -12,6 +12,7 @@ mod debug;
 mod eval;
 mod export;
 mod html;
+mod insights;
 mod katex_assets;
 mod latex;
 mod mcp;
@@ -24,64 +25,76 @@ mod step;
 mod tui;
 mod upgrade;
 mod web;
+mod workflow;
+mod publication;
 
-use config::PhysureConfig;
+
 use rich::RichRenderer;
 use step::ExecutionStep;
 
 fn print_help() {
-    println!(
-        "PhysureScript (PHS) CLI & Transpiler Engine v{}",
-        env!("CARGO_PKG_VERSION")
-    );
-    println!();
-    println!("USAGE:");
-    println!("    phs <script.phs> [OPTIONS]");
-    println!("    phs --repl");
-    println!("    Scripts are translated without execution by default. Runtime errors occur in the target.");
-    println!("    --legacy                 Execute trusted PHS during translation (incompatible with --static)");
-    println!("    phs transpile <script.phs> [--target <rust|python|java|js|ts>] [--output <file>]");
-    println!("    phs transpile <script.phs> --static [-t python|rust|java|js|ts --function NAME --inputs NAME,... --result NAME]");
-    println!("    phs export <script.phs> --fn <name> [--native] [-o <dir>]");
-    println!("    phs debug <script.phs> [--break-fn name] [--break N[:cond]]");
-    println!("    phs pack [dir|manifest]  [-o <bundle.phspkg>] [--allow-execution] Package repository into .phspkg bundle");
-    println!("    phs serve [dir|file]     [--port 8080] [--host 127.0.0.1] [--token <secret>] Run Model REST Server");
-    println!("    phs check <file.phs>... [--json]   Check dimensions without running (--json for tools)");
-    println!("    phs eval <file.phs|-> [--seed N] [--timeout-ms N]   Sandboxed run, one JSON document (- reads stdin)");
-    println!("    phs unit <symbol>        Dimension, kind and alias of a unit, as JSON");
-    println!("    phs mcp                  Model Context Protocol server on stdio, for agents");
-    println!("    phs new-plugin <name> [--lang rust|python|both] [--dir PATH]   Scaffold a plugin");
-    println!("    phs doc [--save]         Generate full Markdown language & syntax specification");
-    println!("    phs upgrade [--nightly]  Update phs and physure-lsp to the latest release (or main, with --nightly)");
-    println!("    phs conf [status]        The frozen configuration in force (physure.frozen.conf); phs conf --help");
-    println!("    phs conf show [KEY] | diff [A] [B] | freeze | verify [FILE] | update | seal | history");
-    println!();
-    println!("FLAGS & OPTIONS:");
-    println!("    -h, --help               Print this help information");
-    println!("    -V, --version            Print version and build commit");
-    println!("    -r, --repl               Start interactive PHS REPL environment");
-    println!("    -t, --target <lang>      Transpile target: rust, python, java, js, ts (default: from the -o extension, else rust; py, javascript and typescript are accepted; unknown values are rejected with --static and otherwise read as rust)");
-    println!("    -o, --output <file>      Specify output file path (e.g. out.py, Main.java)");
-    println!("    --doc, doc [--save]      Generate full Markdown reference specification");
-    println!("    --tui                    Launch terminal UI dashboard mode");
-    println!("    --web                    Launch local web visualizer server");
-    println!("    --html, --view           Generate and open HTML report");
-    println!();
-    println!("EXAMPLES:");
-    println!("    phs 1_loads.phs");
-    println!("    phs --repl");
-    println!("    phs doc --save");
-    println!("    phs transpile 1_loads.phs --target python");
-    println!("    phs transpile 1_loads.phs -t java -o Calculator.java");
-    println!("    phs new-plugin myplugin --lang rust");
-    println!("    phs check orbit_sim.phs                (dimensions, without running; --json for tools)");
-    println!("    phs eval orbit_sim.phs --seed 1        (sandboxed run, one JSON document; - reads stdin)");
-    println!("    phs unit kWh                           (dimension, kind and alias of a unit, as JSON)");
-    println!("    phs mcp                                (Model Context Protocol server on stdio, for agents)");
-    println!("    phs export orbit_sim.phs --fn kinetic_energy --native -o dist/");
-    println!("    phs debug orbit_sim.phs --break 12");
-    println!("    phs upgrade");
-    println!("    phs upgrade --nightly");
+    println!(r#"PhysureScript  v{}
+
+Usage
+  phs <script.phs> [options]      Run a script and show results by line
+  phs "500 N / 2 m^2 => kPa"      Evaluate an expression
+  phs --repl, -r                  Start an interactive session
+
+Reports and inspection
+  phs report <script.phs>         Generate a report, HTML by default
+  phs explore <script.phs>        Start with the interactive theme
+  --pdf | --tex | --bundle        Export PDF, LaTeX, or a reproducible directory
+  --language <code>               Set report language (en, es, de, fr)
+  --html, --view                  Save and open an offline HTML report
+  -o, --output <file>             Set the report or transpiler output path
+  --no-open                       Save the HTML report without opening it
+  --theme <style>                 academic (default), engineering, interactive,
+                                  educational, executive, laboratory, presentation
+  --web                           Serve the report locally
+  --tui                           Inspect steps in the terminal
+  phs debug <script.phs> [--break-fn name] [--break N[:cond]]
+
+Checks and automation
+  phs verify <file.phs> [--json]     Check # @reference: name value absoluteTolerance unit
+  phs validate <file.phs> [--json]   Alias of verify
+  phs benchmark <file.phs> [--json]  Time 5 sandbox evaluations
+  phs diagnose <file.phs> [--json]   Show diagnostics; fails on failed checks
+  phs derive <file.phs> [--json]     Show numerical steps and symbolic derivatives
+  phs reproduce <bundle> [--json]    Re-run an archived bundle
+  phs diff <bundle> <bundle> [--json] Compare two archived bundles
+  phs publish <file.phs> --profile <name>  chooses journal, technical or textbook layout.
+  phs visualize <file.phs> --studio       opens Studio automatically.
+  phs compare <a.phs> <b.phs> [--json]    Compare named scalar quantities
+  phs sweep <file.phs> --vary name=start:end:step [--track name] [--json]
+                                     Sample a literal input in its declared unit
+  phs check <file.phs>... [--json]    Check dimensions without running
+  phs eval <file.phs|-> [--seed N] [--timeout-ms N]
+                                     Run in a sandbox and return JSON
+  phs unit <symbol>                   Describe a unit as JSON
+  phs mcp                             Start the MCP server on stdio
+  phs conf --help                     Inspect or manage frozen configuration
+
+Build and share
+  phs transpile <script.phs> [-t <lang>] [-o <file>]
+    Scripts are translated without execution by default. Runtime errors occur in the target.
+    --legacy                 Execute trusted PHS during translation (incompatible with --static)
+      -t, --target   rust, python, java, js or ts (default from file or rust)
+      --static       Optional --function NAME --inputs NAME,... --result NAME
+  phs export <script.phs> --fn <name> [--native] [-o <dir>]
+  phs pack [dir|manifest] [-o <bundle.phspkg>] [--allow-execution]
+  phs serve [dir|file] [--port 8080] [--host 127.0.0.1] [--token <secret>]
+  phs new-plugin <name> [--lang rust|python|both] [--dir PATH]
+
+Reference and updates
+  phs doc [--save]                Generate the Markdown language reference
+  phs upgrade [--nightly]         Update phs and physure-lsp
+  -h, --help                      Show this help
+  -V, --version                   Show version and build commit
+
+Examples
+  phs loads.phs --html -o loads.html --no-open
+  phs check orbit.phs --json
+  phs transpile loads.phs -o loads.py"#, env!("CARGO_PKG_VERSION"));
 }
 
 fn print_version() {
@@ -93,17 +106,8 @@ fn print_version() {
 
 fn run_repl() {
     use std::io::{self, Write};
-    // Padded to the frame's inner width so the right edge lines up whatever
-    // the version string's length turns out to be.
-    const W: usize = 62;
-    let title = format!(
-        " Physure Interactive REPL (PHS v{})",
-        env!("CARGO_PKG_VERSION")
-    );
-    println!("┌{}┐", "─".repeat(W));
-    println!("│{title:<W$}│");
-    println!("│{:<W$}│", " Type 'exit', 'quit', or 'help' for instructions.");
-    println!("└{}┘", "─".repeat(W));
+    println!("Physure  v{}  /  REPL", env!("CARGO_PKG_VERSION"));
+    println!("Type 'help' for examples or 'exit' to quit.\\n");
 
     let interp = PhsInterpreter::default();
     let mut env = HashMap::new();
@@ -478,6 +482,7 @@ fn format_statement_latex(stmt: &physure_script::ast::Statement, i18n: &config::
             let latex_s = latex::format_expr_latex_summary(expr, i18n);
             ("expr".to_string(), "expr".to_string(), latex_s, false)
         }
+        physure_script::ast::Statement::While { .. } => ("while".into(), "while".into(), String::new(), false),
         _ => ("expr".to_string(), "expr".to_string(), String::new(), false)
     }
 }
@@ -940,6 +945,7 @@ fn run_subcommand(args: &[String]) -> bool {
             }
         }
         "new-plugin" => scaffold::run_new_plugin(args),
+        "report" | "publish" | "explore" | "visualize" | "compare" | "verify" | "validate" | "sweep" | "reproduce" | "diff" | "benchmark" | "diagnose" | "derive" => workflow::run(args),
         "check" => check::run_check(args),
         "eval" => eval::run_eval(args),
         "unit" => eval::run_unit(args),
@@ -955,33 +961,15 @@ fn run_subcommand(args: &[String]) -> bool {
 }
 
 /// The text of a script argument: the file it names, or, when it names none, the argument itself as a snippet.
-fn read_script_or_snippet(raw_input: &str) -> String {
+fn read_script_or_snippet(raw_input: &str) -> (String, &str) {
     if let Ok(content) = fs::read_to_string(raw_input) {
-        content
+        (content, raw_input)
     } else if raw_input.ends_with(".phs") {
         eprintln!("error: file not found '{}'", raw_input);
         exit(1);
     } else {
-        raw_input.to_string()
+        (raw_input.to_string(), "PHS")
     }
-}
-
-/// The label under which a statement's value is shown: for a bare expression, the statement's own source line.
-///
-/// `format_statement_latex` gives every bare (unassigned) expression statement the
-/// same generic "expr" label -- fine for the LaTeX/TUI paths, which also carry
-/// `expr_code`/a table column alongside it, but the plain `label = value` card
-/// has no other column, so two such statements printed identically with no way to
-/// tell which value came from which line. Swap in the statement's own source line
-/// (already available from the parser's `Program::lines`) for that one case.
-fn display_label(stmt: &physure_script::ast::Statement, line: Option<usize>, code: &str, label: &str) -> String {
-    if !matches!(stmt, physure_script::ast::Statement::Expr(_)) {
-        return label.to_string();
-    }
-    line.and_then(|n| code.lines().nth(n.saturating_sub(1)))
-        .map(|text| text.trim().to_string())
-        .filter(|text| !text.is_empty())
-        .unwrap_or_else(|| label.to_string())
 }
 
 /// `@precision(N)` decorates a variable assignment; `decorators.rs` already guarantees
@@ -1002,11 +990,11 @@ fn precision_override(stmt: &physure_script::ast::Statement) -> Option<u32> {
 }
 
 /// Prints a value the way the terminal shows it: a display text as it is, anything else as a `label = value` card.
-fn print_value(shown_label: &str, val: &PhsValue, is_disp: bool, precision_override: Option<u32>) {
+fn print_value(line: Option<usize>, shown_label: &str, val: &PhsValue, is_disp: bool, precision_override: Option<u32>) {
     match val {
         PhsValue::String(txt) if is_disp => println!("{}", txt),
         _ if is_disp => {}
-        _ => RichRenderer::render_variable_card(shown_label, val, precision_override),
+        _ => RichRenderer::render_variable_card(line, shown_label, val, precision_override),
     }
 }
 
@@ -1020,10 +1008,16 @@ fn run_statements(
     quiet: bool,
 ) -> Vec<ExecutionStep> {
     let mut steps = Vec::new();
+    let lines: Vec<_> = code.lines().collect();
     for (stmt_idx, stmt) in program.statements.iter().enumerate() {
         let (label, expr_code, latex_expr, is_disp) = format_statement_latex(stmt, i18n);
         let line_no = program.lines.get(stmt_idx).copied();
-        let shown_label = display_label(stmt, line_no, code, &label);
+        let source = line_no.and_then(|n| lines.get(n.checked_sub(1)?)).copied().unwrap_or("").trim();
+        let shown_label = match stmt {
+            physure_script::ast::Statement::Expr(_) if !source.is_empty() => source,
+            physure_script::ast::Statement::While { .. } => source.trim_end_matches('{').trim_end(),
+            _ => &label,
+        };
         let precision_override = precision_override(stmt);
 
         match interp.run_statement(stmt) {
@@ -1038,12 +1032,14 @@ fn run_statements(
                 let is_disp = is_disp
                     || (matches!(stmt, physure_script::ast::Statement::Expr(_)) && matches!(val, PhsValue::String(_)));
                 if !quiet {
-                    print_value(&shown_label, &val, is_disp, precision_override);
+                    print_value(line_no, shown_label, &val, is_disp, precision_override);
                 }
 
                 steps.push(ExecutionStep {
+                    statement_index: stmt_idx,
+                    line: line_no,
                     label,
-                    expr_code,
+                    expr_code: if source.is_empty() { expr_code } else { source.to_owned() },
                     latex_expr,
                     value: val,
                     is_display_text: is_disp,
@@ -1052,10 +1048,7 @@ fn run_statements(
             }
             Ok(_) => {}
             Err(e) => {
-                let line_text = line_no
-                    .and_then(|n| code.lines().nth(n.saturating_sub(1)))
-                    .unwrap_or("");
-                RichRenderer::render_runtime_error(raw_input, &e, &expr_code, line_no, line_text);
+                RichRenderer::render_runtime_error(raw_input, &e, &expr_code, line_no, source);
                 exit(1);
             }
         }
@@ -1115,18 +1108,33 @@ fn refuse_an_unusable_configuration() {
 /// Runs the script (or snippet) named by the first argument and shows the result the way the flags ask.
 fn run_script(args: &[String]) {
     let viewer = viewer_for(args);
+    let export = workflow::export_requested(args);
+    if export && viewer != Viewer::Html {
+        workflow::usage("Choose one export format without --web or --tui.");
+    }
+    workflow::set_language(args);
+    let theme = match args.iter().position(|a| a == "--theme") {
+        None => "academic",
+        Some(i) => match args.get(i + 1).map(String::as_str) {
+            Some(t @ ("academic" | "engineering" | "interactive" | "educational" | "executive" | "laboratory" | "presentation")) => t,
+            _ => {
+                eprintln!("Report theme must be academic, engineering, interactive, educational, executive, laboratory or presentation.");
+                exit(2);
+            }
+        },
+    };
 
     let mut raw_input = args[1].as_str();
     if raw_input.starts_with("phs://") {
         raw_input = raw_input.trim_start_matches("phs://").trim_start_matches('/');
     }
 
-    let code = read_script_or_snippet(raw_input);
+    let (code, title) = read_script_or_snippet(raw_input);
 
     let program = match parse_phs(&code) {
         Ok(s) => s,
         Err(e) => {
-            RichRenderer::render_parse_error(raw_input, &e, &code);
+            RichRenderer::render_parse_error(title, &e, &code);
             exit(1);
         }
     };
@@ -1136,34 +1144,41 @@ fn run_script(args: &[String]) {
         _ => std::path::Path::new("."),
     };
     let mut interp = PhsInterpreter::with_base_dir(script_dir);
-    let vars_map = HashMap::new();
-    let i18n = PhysureConfig::load().i18n();
+    let i18n = workflow::labels();
 
     let quiet = viewer != Viewer::Terminal;
     if !quiet {
-        RichRenderer::render_header(raw_input);
+        RichRenderer::render_header(title);
     }
 
-    let steps = run_statements(&mut interp, &program, &code, raw_input, &i18n, quiet);
+    let steps = run_statements(&mut interp, &program, &code, title, &i18n, quiet);
 
     match viewer {
         Viewer::Tui => {
-            if let Err(e) = tui::run_tui(&code, &steps, &vars_map) {
-                eprintln!("TUI Error: {}", e);
+            if let Err(e) = tui::run_tui(&code, &steps) {
+                eprintln!("Inspector error: {e}");
+                exit(1);
             }
         }
         Viewer::Web => {
-            if let Err(e) = web::start_web_server(raw_input, &code, &steps, &vars_map) {
-                eprintln!("Web Visualizer Error: {}", e);
+            if let Err(e) = web::start_web_server(title, &code, &steps, theme) {
+                eprintln!("Report server error: {e}");
+                exit(1);
             }
         }
         Viewer::Html => {
-            let html_output_path = html_report_path(args, raw_input);
-            if let Err(e) = html::open_standalone_html(raw_input, &html_output_path, &code, &steps, &vars_map) {
-                eprintln!("HTML Report Error: {}", e);
+            let result = if export {
+                publication::export(args, title, raw_input, &code, &steps, theme)
+            } else {
+                let html_output_path = html_report_path(args, raw_input);
+                html::open_standalone_html(title, &html_output_path, &code, &steps, theme, !args.iter().any(|arg| arg == "--no-open"))
+            };
+            if let Err(e) = result {
+                eprintln!("Report error: {e}");
+                exit(1);
             }
         }
-        Viewer::Terminal => RichRenderer::render_summary_box(&vars_map),
+        Viewer::Terminal => RichRenderer::render_completion(steps.len()),
     }
 }
 
@@ -1181,7 +1196,7 @@ fn viewer_for(args: &[String]) -> Viewer {
         Viewer::Tui
     } else if args.iter().any(|a| a == "--web") {
         Viewer::Web
-    } else if args.iter().any(|a| a == "--view" || a == "--html") {
+    } else if args.iter().any(|a| matches!(a.as_str(), "--view" | "--html" | "--pdf" | "--bundle" | "--tex")) {
         Viewer::Html
     } else {
         Viewer::Terminal

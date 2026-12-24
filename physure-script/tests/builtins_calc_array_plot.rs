@@ -438,3 +438,37 @@ fn a_word_the_language_reads_is_not_a_symbol_of_a_symbolic_text() {
     // `sec` is also the unit second
     assert!(calc(r#"deriv("3 sec * x", "x")"#).contains("sec"));
 }
+
+#[test]
+fn parallel_coordinates_scale_each_axis_and_center_constants() {
+    let values = eval_phs(r#"use * from plot
+plot_nd(vector(vector(-50, 200, 7), vector(50, 100, 7)), "A & B", vector("X", "Y", "Flat"))"#).unwrap();
+    let Some(physure_script::PhsValue::Plot(data)) = values.last() else { panic!("missing plot") };
+    assert!(data.svg.contains("<title>A &amp; B</title>"));
+    assert!(data.svg.contains("58.00,292.00 290.00,68.00 522.00,180.00"));
+    assert!(data.svg.contains("58.00,68.00 290.00,292.00 522.00,180.00"));
+    assert!(data.svg.contains(">Flat</text>"));
+}
+
+#[test]
+fn parallel_coordinates_refuse_missing_dimensions_and_bad_labels() {
+    for input in [
+        "plot_nd(vector(vector(1,2), vector(3)))",
+        "plot_nd(vector(vector(1), vector(2)))",
+        r#"plot_nd(vector(vector(1,2)), "Test", vector("X"))"#,
+        r#"plot_nd(vector(vector("x","y")))"#,
+    ] {
+        assert!(!plot_refused(input).is_empty());
+    }
+}
+
+#[test]
+fn expression_plot_samples_the_named_variable_including_endpoints() {
+    let values = eval_phs(r#"use * from plot
+plot("t^2", "t", 0, 1)"#).unwrap();
+    let Some(physure_script::PhsValue::Plot(data)) = values.last() else { panic!("missing curve") };
+    let points = data.svg.split_once("data-points=\"").unwrap().1.split('"').next().unwrap();
+    let rows: Vec<_> = points.split_whitespace().collect();
+    assert_eq!(rows.len(), 101);
+    assert_eq!((rows[0], rows[50], rows[100]), ("0,0", "0.5,0.25", "1,1"));
+}

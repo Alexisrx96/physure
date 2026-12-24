@@ -1,0 +1,10 @@
+# docs/tutorials/precision.phs
+mass = 2.0 +/- 0.1 kg
+speed = 20.0 +/- 0.4 m/s
+time = 4.5 +/- 0.08 s
+rise = 3.6 +/- 0.05 m
+run = 12.0 +/- 0.1 m
+
+distance = speed * time
+slope = rise / run
+energy = 0.5 * mass * speed^2 => J

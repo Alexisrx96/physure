@@ -1,0 +1,39 @@
+# docs/tutorials/diagnostics.phs
+# Example Physure script exercising report diagnostics directives.
+# @title: Report diagnostics directives
+# @abstract: Limit, conservation, convergence, conditioning, residual and cancellation checks on example values.
+
+# 1. Model limit check (operating speed; K has no unit in the supplied mapping)
+v_op = 1.50 +/- 0.05 m/s
+# @limit: v_op 0.50 3.00 m/s
+
+# 2. Conservation check (mass flow balance)
+m_in = 12.40 +/- 0.05 kg/s
+m_out = 12.39 +/- 0.05 kg/s
+# @conserve: m_in m_out 0.05
+
+# 3. Mesh/step convergence trend
+drag_coarse = 0.412
+drag_medium = 0.398
+drag_fine = 0.395
+# @converge: drag_coarse drag_medium drag_fine
+
+# 4. 2x2 linear system conditioning (infinity-norm)
+a11 = 1.0
+a12 = 0.2
+a21 = 0.1
+a22 = 0.9
+# @condition: a11 a12 a21 a22
+
+# 5. Residual lag-1 autocorrelation
+r1 = 0.12
+r2 = -0.08
+r3 = 0.05
+r4 = -0.11
+r5 = 0.04
+# @residuals: r1 r2 r3 r4 r5
+
+# 6. Heuristic cancellation example (nearly equal subtraction)
+L1 = 100.000 m
+L2 = 99.995 m
+dL = L1 - L2

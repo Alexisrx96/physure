@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 fn step(label: &str, expr: &str, value: PhsValue) -> ExecutionStep {
     ExecutionStep {
+        statement_index: 0,
+        line: None,
         label: label.to_string(),
         expr_code: expr.to_string(),
         latex_expr: String::new(),
@@ -71,7 +73,7 @@ fn the_card_describes_the_step_by_the_kind_of_value_it_has() {
     let steps = steps();
     let quantity = detail_text(Some(&steps[0]));
     assert!(quantity.starts_with("Target: E\nExpr: m * c^2\nValue: "), "{quantity}");
-    assert!(quantity.contains("Unit: J") && quantity.contains("Repr: "), "{quantity}");
+    assert!(quantity.contains("Unit: J") && !quantity.contains("Repr: "), "{quantity}");
     assert_eq!(detail_text(Some(&steps[1])), "Target: n\nExpr: 3\nEvaluated: 3.0");
 
     let plot = step(
@@ -198,8 +200,7 @@ fn the_dashboard_shows_the_code_the_steps_and_the_selected_one() {
     let code = ["m = 5 kg", "E = m * c^2", "n = 3"];
     let shown = drawn(&code, &steps, &mut state, 120);
     for expected in [
-        "Physure TUI Dashboard v",
-        "Physure Interactive Inspector",
+        "Physure  v",
         "PHS Script (Line 1)",
         "E = m * c^2",
         "Calculations & Steps",
@@ -208,7 +209,7 @@ fn the_dashboard_shows_the_code_the_steps_and_the_selected_one() {
         "m * c^2",
         "Selected Step Details",
         "Target: E",
-        "Keyboard Actions",
+        "c copy",
         "Nav: ▲/▼",
     ] {
         assert!(shown.contains(expected), "{expected:?} is not on the screen:\n{shown}");

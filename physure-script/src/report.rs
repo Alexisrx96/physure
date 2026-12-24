@@ -385,3 +385,25 @@ fn describe(registry: &UnitRegistry, symbol: &str) -> Result<UnitDescription, St
         simplified: facts.simplified,
     })
 }
+
+/// Empirical nearest-index percentiles and equal-width bins of actual propagated draws.
+pub fn distribution(samples: &[f64], scale: f64) -> Option<serde_json::Value> {
+    if samples.is_empty() || samples.iter().any(|v| !(v * scale).is_finite()) { return None; }
+    let mut sorted: Vec<_> = samples.iter().map(|v| v * scale).collect();
+    sorted.sort_unstable_by(f64::total_cmp);
+    let (lo, hi) = (sorted[0], sorted[sorted.len()-1]);
+    let mut counts = vec![0usize; 24];
+    for value in &sorted {
+        let bin = if hi == lo {
+            12
+        } else if (hi - lo).is_infinite() {
+            ((value / 2.0 - lo / 2.0) / (hi / 2.0 - lo / 2.0) * 24.0) as usize
+        } else {
+            ((value - lo) / (hi - lo) * 24.0) as usize
+        };
+        counts[bin.min(23)] += 1;
+    }
+    let quantile = |p: f64| sorted[((sorted.len() - 1) as f64 * p).round() as usize];
+    Some(serde_json::json!({"lo":lo,"hi":hi,"bins":counts,"count":sorted.len(),
+        "percentiles":[quantile(0.025),quantile(0.5),quantile(0.975)]}))
+}

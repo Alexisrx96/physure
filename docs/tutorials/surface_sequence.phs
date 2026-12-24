@@ -1,0 +1,16 @@
+# @title: A moving crest
+# @abstract: Three snapshots of a translating parabolic surface, sampled on the same horizontal grid. The crest advances by one metre per second along the x axis.
+# @sequence: 1 2 3
+
+use * from plot
+speed = 1 m/s
+height = 5 m
+radius = 5 m
+
+fn initial(x,y) = height - (x^2 + y^2) / radius
+fn second(x,y) = height - ((x - speed * 1 s)^2 + y^2) / radius
+fn final_shape(x,y) = height - ((x - speed * 2 s)^2 + y^2) / radius
+
+plot3d(initial, x: -2 m .. 4 m, y: -3 m .. 3 m, title: "Initial shape at 0 s")
+plot3d(second, x: -2 m .. 4 m, y: -3 m .. 3 m, title: "Crest at 1 s")
+plot3d(final_shape, x: -2 m .. 4 m, y: -3 m .. 3 m, title: "Crest at 2 s")

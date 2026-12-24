@@ -1,93 +1,60 @@
 use physure_script::value::{PhsValue, PlotData};
-use std::collections::HashMap;
+use std::io::{self, IsTerminal};
 
 pub struct RichRenderer;
 
+fn styled(stream: impl IsTerminal, style: &str, text: &str) -> String {
+    if stream.is_terminal() && std::env::var_os("NO_COLOR").is_none()
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+    {
+        format!("\x1b[{style}m{text}\x1b[0m")
+    } else {
+        text.to_owned()
+    }
+}
+
 impl RichRenderer {
     pub fn render_header(title: &str) {
-        println!("\x1b[1;36m┌──────────────────────────────────────────────────────────────┐\x1b[0m");
-        println!("\x1b[1;36m│ \x1b[1;37mPhysure Engine Execution: {:<34}\x1b[1;36m │\x1b[0m", title);
-        println!("\x1b[1;36m└──────────────────────────────────────────────────────────────┘\x1b[0m");
+        println!("{}  {title}\n", styled(io::stdout(), "1;36", "Physure"));
     }
 
-    pub fn render_variable_card(name: &str, val: &PhsValue, precision_override: Option<u32>) {
-        match val {
-            PhsValue::Quantity(q) => {
-                println!("\x1b[1;36m{:<24}\x1b[0m = \x1b[1;33m{}\x1b[0m", name, q.to_string_with_precision(precision_override));
-            }
-            PhsValue::Number(n) => {
-                println!("\x1b[1;36m{:<24}\x1b[0m = \x1b[1;33m{}\x1b[0m", name, n);
-            }
+    pub fn render_variable_card(line: Option<usize>, name: &str, val: &PhsValue, precision: Option<u32>) {
+        let value = match val {
+            PhsValue::Quantity(q) => q.to_string_with_precision(precision),
             PhsValue::Plot(PlotData { ascii, .. }) => {
-                println!("\n{}", ascii);
+                println!("{ascii}");
+                return;
             }
-            _ => {
-                println!("\x1b[1;36m{:<24}\x1b[0m = {}", name, val);
-            }
-        }
+            _ => val.to_string(),
+        };
+        let location = line.map(|n| format!("L{n}")).unwrap_or_default();
+        let location = styled(io::stdout(), "36", &format!("{location:>5}"));
+        let value = styled(io::stdout(), "1", &value);
+        println!("{location}  {name} = {value}");
     }
 
-    pub fn render_summary_box(vars: &HashMap<String, PhsValue>) {
-        if vars.is_empty() {
-            return;
-        }
-        println!("\n\x1b[1;34m╔══════════════════════════════════════════════════════════════╗\x1b[0m");
-        println!("\x1b[1;34m║ \x1b[1;37mCOPYABLE SUMMARY (PHYSICAL QUANTITIES & RESULTS)\x1b[1;34m            ║\x1b[0m");
-        println!("\x1b[1;34m╠══════════════════════════════════════════════════════════════╣\x1b[0m");
-        for (k, v) in vars {
-            if matches!(v, PhsValue::Plot(_)) {
-                continue;
-            }
-            let val_str = v.to_string();
-            let truncated_v = if val_str.len() > 38 { format!("{}...", &val_str[..35]) } else { val_str };
-            println!("\x1b[1;34m║ \x1b[36m{:<16}\x1b[0m : \x1b[37m{:<39}\x1b[1;34m ║\x1b[0m", k, truncated_v);
-        }
-        println!("\x1b[1;34m╚══════════════════════════════════════════════════════════════╝\x1b[0m");
+    pub fn render_completion(count: usize) {
+        let noun = if count == 1 { "result" } else { "results" };
+        println!("\n{}  {count} {noun}", styled(io::stdout(), "1;32", "Completed"));
     }
 
     pub fn render_parse_error(file: &str, err: &dyn std::fmt::Debug, _code: &str) {
-        let raw_err = format!("{:?}", err);
-        let clean_msg = raw_err
-            .trim_start_matches("Generic(\"")
-            .trim_end_matches("\")")
-            .replace("\\n", "\n")
-            .replace("␊", "");
-
-        eprintln!("\n\x1b[1;31m┌── ❌ Physure Syntax Error ──────────────────────────────────────────┐\x1b[0m");
-        eprintln!("\x1b[1;31m│\x1b[0m \x1b[1;37mFile:\x1b[0m \x1b[36m{}\x1b[0m", file);
-        for line in clean_msg.lines() {
-            if line.contains("-->") {
-                eprintln!("\x1b[1;31m│\x1b[0m \x1b[1;33mLocation: {}\x1b[0m", line.trim());
-            } else if line.contains('|') {
-                eprintln!("\x1b[1;31m│\x1b[0m \x1b[37m{}\x1b[0m", line);
-            } else if line.contains('=') {
-                eprintln!("\x1b[1;31m│\x1b[0m \x1b[36m{}\x1b[0m", line.trim());
-            } else if !line.trim().is_empty() {
-                eprintln!("\x1b[1;31m│\x1b[0m \x1b[1;31m{}\x1b[0m", line.trim());
-            }
-        }
-        eprintln!("\x1b[1;31m└─────────────────────────────────────────────────────────────────────┘\x1b[0m\n");
+        let raw = format!("{err:?}");
+        let message = raw.trim_start_matches("Generic(\"").trim_end_matches("\")")
+            .replace("\\n", "\n").replace(['␊', '␍'], "");
+        eprintln!("{}  {file}\n{message}", styled(io::stderr(), "1;31", "Syntax error"));
     }
 
-    /// `line`/`line_text` are the statement's own source position and text, from
-    /// `Program::lines` and the script's source -- both already computed by the parser, not
-    /// derived here. When present they replace the generic `stmt_code` label (an AST-node
-    /// name like `"expr"` or `"c = ..."` from `format_statement_latex`, useful for LaTeX
-    /// rendering but not for telling two same-shaped statements apart in a plain error box)
-    /// with what a reader actually needs to find the failing line themselves.
-    pub fn render_runtime_error(file: &str, err: &dyn std::fmt::Display, stmt_code: &str, line: Option<usize>, line_text: &str) {
-        eprintln!("\n\x1b[1;31m┌── ❌ Physure Execution & Dimensional Analysis Error ─────────────────┐\x1b[0m");
-        eprintln!("\x1b[1;31m│\x1b[0m \x1b[1;37mFile:\x1b[0m \x1b[36m{}\x1b[0m", file);
-        match (line, !line_text.trim().is_empty()) {
-            (Some(n), true) => {
-                eprintln!("\x1b[1;31m│\x1b[0m \x1b[1;37mStatement (line {}):\x1b[0m \x1b[33m{}\x1b[0m", n, line_text.trim());
-            }
-            _ if !stmt_code.is_empty() => {
-                eprintln!("\x1b[1;31m│\x1b[0m \x1b[1;37mStatement:\x1b[0m \x1b[33m{}\x1b[0m", stmt_code.trim());
-            }
-            _ => {}
+    pub fn render_runtime_error(file: &str, err: &dyn std::fmt::Display, stmt: &str, line: Option<usize>, source: &str) {
+        let heading = styled(io::stderr(), "1;31", "Execution error");
+        match line {
+            Some(n) => eprintln!("{heading}  {file}, line {n}"),
+            None => eprintln!("{heading}  {file}"),
         }
-        eprintln!("\x1b[1;31m│\x1b[0m \x1b[1;31mError Details: {}\x1b[0m", err);
-        eprintln!("\x1b[1;31m└─────────────────────────────────────────────────────────────────────┘\x1b[0m\n");
+        let context = if source.is_empty() { stmt } else { source };
+        if !context.is_empty() {
+            eprintln!("  | {context}");
+        }
+        eprintln!("{err}");
     }
 }

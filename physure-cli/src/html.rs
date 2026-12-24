@@ -1,11 +1,10 @@
-use std::collections::HashMap;
 use std::env;
 use std::fs;
 use physure_script::value::{PhsValue, PlotData};
 use physure_script::ast::unit_to_latex;
 use crate::step::ExecutionStep;
 use crate::katex_assets::{KATEX_CSS, KATEX_JS, AUTO_RENDER_JS};
-use crate::config::{I18nLabels, PhysureConfig};
+use crate::config::I18nLabels;
 use crate::latex::{render_raw_math, format_expr_latex_summary, escape_latex_text, resolve_comparison_latex};
 
 pub(crate) struct ScriptMetadata {
@@ -24,7 +23,8 @@ pub(crate) fn extract_metadata(code: &str) -> ScriptMetadata {
         date: None,
         abstract_text: None,
     };
-    for line in code.lines() {
+    let mut lines = code.lines().peekable();
+    while let Some(line) = lines.next() {
         let trimmed = line.trim();
         if trimmed.starts_with("# @title:") {
             meta.title = Some(trimmed.trim_start_matches("# @title:").trim().to_string());
@@ -35,7 +35,13 @@ pub(crate) fn extract_metadata(code: &str) -> ScriptMetadata {
         } else if trimmed.starts_with("# @date:") {
             meta.date = Some(trimmed.trim_start_matches("# @date:").trim().to_string());
         } else if trimmed.starts_with("# @abstract:") {
-            meta.abstract_text = Some(trimmed.trim_start_matches("# @abstract:").trim().to_string());
+            let mut text = trimmed.trim_start_matches("# @abstract:").trim().to_owned();
+            while let Some(rest) = lines.peek().and_then(|l| l.trim_start().strip_prefix("#   ")) {
+                text.push(' ');
+                text.push_str(rest.trim());
+                lines.next();
+            }
+            meta.abstract_text = Some(text);
         }
     }
     meta
@@ -150,7 +156,7 @@ pub(crate) fn printed_value_latex(val: &PhsValue, i18n: &I18nLabels) -> String {
     }
 }
 
-fn format_val_latex(val: &PhsValue, i18n: &I18nLabels, precision_override: Option<u32>) -> String {
+pub(crate) fn format_val_latex(val: &PhsValue, i18n: &I18nLabels, precision_override: Option<u32>) -> String {
     match val {
         PhsValue::Quantity(q) => quantity_latex(q, precision_override),
         PhsValue::Number(n) => format!("= {}", sci_notation_to_latex(physure_core::quantity::format_float(*n))),
@@ -167,34 +173,23 @@ fn format_val_latex(val: &PhsValue, i18n: &I18nLabels, precision_override: Optio
 }
 
 /// A figure: a 3D plot (an HTML page) in a frame of its own, any other plot as the SVG itself.
-fn plot_figure_html(p_title: &str, svg: &str, i18n: &I18nLabels, number: usize) -> String {
-    let trimmed_svg = svg.trim_start();
-    if trimmed_svg.starts_with("<!DOCTYPE") || trimmed_svg.starts_with("<html") {
-        let b64 = base64_encode(svg);
-        format!(
-            r#"<figure class="latex-figure native-3d-figure">
-                            <div class="fig-frame-3d">
-                                <iframe src="data:text/html;charset=utf-8;base64,{}" style="width: 100%; height: 100%; border: none;" sandbox="allow-scripts allow-same-origin"></iframe>
-                            </div>
-                            <figcaption class="fig-caption">
-                                <strong>{} {}.</strong> {}.
-                            </figcaption>
-                        </figure>"#,
-            b64, i18n.fig_prefix, number, escape_html(p_title)
-        )
+fn plot_figure_html(plot: &PlotData, i18n: &I18nLabels, number: usize, line: Option<usize>) -> String {
+    let title = escape_html(&plot.title);
+    let svg = plot.svg.trim_start();
+    let frame = if svg.starts_with("<!DOCTYPE") || svg.starts_with("<html") {
+        let data = base64_encode(&plot.svg);
+        format!(r#"<div class="fig-frame-3d"><iframe title="{title}" src="data:text/html;charset=utf-8;base64,{data}" sandbox="allow-scripts"></iframe></div>"#)
     } else {
-        format!(
-            r#"<figure class="latex-figure">
-                            <div class="fig-frame">
-                                {}
-                            </div>
-                            <figcaption class="fig-caption">
-                                <strong>{} {}.</strong> {}.
-                            </figcaption>
-                        </figure>"#,
-            svg, i18n.fig_prefix, number, escape_html(p_title)
-        )
-    }
+        format!(r#"<div class="fig-frame">{svg}</div>"#)
+    };
+    let source = line.map(|n| format!(r##"<a class="origin" href="#L{n}">L{n}</a>"##)).unwrap_or_default();
+    let prefix = i18n.fig_prefix;
+    format!(
+        r#"<figure id="figure-{number}" class="latex-figure">
+            <figcaption><span><strong>{prefix} {number}.</strong> {title}.</span>{source}</figcaption>
+            {frame}
+        </figure>"#
+    )
 }
 
 /// The math of a step: a comparison with its verdict, or the expression followed by its value.
@@ -213,14 +208,14 @@ fn step_math_latex(step: &ExecutionStep, i18n: &I18nLabels) -> String {
         }
     }
     if step.latex_expr.is_empty() {
-        eval_latex
+        eval_latex.trim_start_matches("= ").to_owned()
     } else {
         format!("{} {}", step.latex_expr, eval_latex)
     }
 }
 
 /// The body of the manuscript: prose paragraphs, numbered figures and numbered equations, in the order of the steps.
-fn manuscript_content_html(steps: &[ExecutionStep], i18n: &I18nLabels) -> String {
+pub(crate) fn steps_html(steps: &[ExecutionStep], i18n: &I18nLabels) -> String {
     let mut content_html = String::new();
     let mut eq_counter = 1;
     let mut fig_counter = 1;
@@ -238,301 +233,98 @@ fn manuscript_content_html(steps: &[ExecutionStep], i18n: &I18nLabels) -> String
             continue;
         }
 
-        if let PhsValue::Plot(PlotData { title: p_title, svg, .. }) = &step.value {
-            content_html.push_str(&plot_figure_html(p_title, svg, i18n, fig_counter));
+        if let PhsValue::Plot(plot) = &step.value {
+            content_html.push_str(&plot_figure_html(plot, i18n, fig_counter, step.line));
             fig_counter += 1;
             continue;
         }
 
-        let math_body = step_math_latex(step, i18n);
-        let eq_num = eq_counter;
-        eq_counter += 1;
-
+        let math = escape_html(&step_math_latex(step, i18n));
+        let source = escape_html(&step.expr_code);
+        let link = step.line.map(|n| format!(r##"<a href="#L{n}">L{n}</a>"##)).unwrap_or_default();
         content_html.push_str(&format!(
-            r#"<div class="latex-eq-container">
-                        <div class="latex-eq-main">\[ {} \]</div>
-                        <div class="latex-eq-num">({})</div>
-                    </div>"#,
-            math_body, eq_num
+            r#"<div class="calculation" data-line="{}">
+                <div class="input">{link}<code>{source}</code></div>
+                <div class="latex-eq-main">\[ {math} \]</div>
+                <div class="latex-eq-num">({eq_counter})</div>
+            </div>"#, step.line.unwrap_or_default()
         ));
+        if let PhsValue::Vector(items) = &step.value {
+            if items.len() > 4 {
+                let full = escape_html(&step.value.to_string());
+                content_html.push_str(&format!("<details><summary>[1 … {}]</summary><code>{full}</code></details>", items.len()));
+            }
+        }
+        eq_counter += 1;
     }
     content_html
 }
 
-pub fn open_standalone_html(title: &str, output_path: &std::path::Path, code: &str, steps: &[ExecutionStep], _vars: &HashMap<String, PhsValue>) -> Result<(), Box<dyn std::error::Error>> {
-    let cfg = PhysureConfig::load();
-    let i18n = cfg.i18n();
+pub(crate) fn report_page(title: &str, code: &str, steps: &[ExecutionStep], theme: &str) -> String {
+    render_page(title, code, steps, theme, &crate::insights::collect(title, code, steps))
+}
 
+pub(crate) fn render_page(title: &str, code: &str, steps: &[ExecutionStep], theme: &str, record: &serde_json::Value) -> String {
+    let i18n = crate::workflow::labels();
+    let evidence = record.to_string().replace('<', "\\u003c");
     let meta = extract_metadata(code);
-    let paper_title = meta.title.clone().unwrap_or_else(|| title.to_string());
-    let paper_inst = meta.institution.clone().unwrap_or_else(|| "Physure Technical & Academic Computation Manuscript".to_string());
-    let paper_author = meta.author.clone().unwrap_or_else(|| "Physure Engine".to_string());
-    let paper_date = meta.date.clone().unwrap_or_else(|| {
-        chrono::Local::now().format("%B %d, %Y").to_string()
-    });
-
-    let mut abstract_html = String::new();
-    if let Some(ref abs_text) = meta.abstract_text {
-        abstract_html = format!(
-            r#"<div class="latex-abstract">
-                <div class="abstract-title">{}</div>
-                <p>{}</p>
-            </div>"#,
-            i18n.abstract_title,
-            escape_html(abs_text)
-        );
+    let fallback = std::path::Path::new(title).file_name().and_then(|s| s.to_str()).unwrap_or(title);
+    let title = escape_html(meta.title.as_deref().unwrap_or(fallback));
+    let date = meta.date.unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+    let metadata = [meta.author, meta.institution, Some(date), Some(i18n.footer_engine.to_owned())]
+        .into_iter().flatten().filter(|v| !v.is_empty()).map(|v| escape_html(&v))
+        .collect::<Vec<_>>().join(" &bull; ");
+    let abstract_html = meta.abstract_text.map(|text| format!(
+        "<aside><strong>{}</strong><p>{}</p></aside>", i18n.abstract_title, escape_html(&text)
+    )).unwrap_or_default();
+    let (source_label, print_label, empty) = match i18n.html_lang {
+        "es" => ("Código", "Imprimir", "Sin resultados."),
+        "fr" => ("Source", "Imprimer", "Aucun résultat."),
+        "de" => ("Quelltext", "Drucken", "Keine Ergebnisse."),
+        _ => ("Source", "Print", "No results to display."),
+    };
+    let mut content = steps_html(steps, &i18n);
+    if content.is_empty() {
+        content = format!("<p>{empty}</p>");
     }
+    let lines: String = code.lines().enumerate().map(|(i, line)| {
+        format!(r#"<li id="L{}"><code>{}</code></li>"#, i + 1, escape_html(line))
+    }).collect();
 
-    let content_html = manuscript_content_html(steps, &i18n);
+    let runtime = if matches!(theme, "interactive" | "laboratory") { include_str!("../assets/runtime.json") } else { "null" };
+    format!(include_str!("../assets/report.html"),
+        evidence = evidence, theme = theme, runtime = runtime,
+        analysis = include_str!("../assets/analysis.js"),
+        fields = include_str!("../assets/fields.js"),
+        sequence = include_str!("../assets/sequence.js"),
+        journal = concat!(include_str!("../assets/journal.js"), include_str!("../assets/editorial.js"), include_str!("../assets/illustrations.js"), include_str!("../assets/studio.js"), include_str!("../assets/volume.js"), include_str!("../assets/multivariate.js"), include_str!("../assets/localize.js")),
+        journal_styles = concat!(include_str!("../assets/journal.css"), include_str!("../assets/editorial.css"), include_str!("../assets/illustrations.css"), include_str!("../assets/studio.css"), include_str!("../assets/volume.css"), include_str!("../assets/multivariate.css"), include_str!("../assets/localize.css")),
+        lab_styles = include_str!("../assets/lab.css"),
+        analysis_styles = include_str!("../assets/analysis.css"),
+        science = include_str!("../assets/science.js"),
+        surface = include_str!("../assets/surface.js"),
+        relationships = include_str!("../assets/relationships.js"),
+        lab = if matches!(theme, "interactive" | "laboratory") { include_str!("../assets/lab.js") } else { "" },
+        science_styles = include_str!("../assets/science.css"),
+        lang = i18n.html_lang, document = i18n.manuscript_title,
+        tools = include_str!("../assets/report.js"),
+        parallel = include_str!("../assets/parallel.js"),
+        styles = include_str!("../assets/report.css"),
+        evaluations = i18n.sec_evaluations, appendix = i18n.sec_appendix,
+        version = env!("CARGO_PKG_VERSION"),
+        title = title, metadata = metadata, abstract_html = abstract_html,
+        source_label = source_label, print_label = print_label,
+        content = content, lines = lines, source_data = base64_encode(code),
+        KATEX_CSS = KATEX_CSS, KATEX_JS = KATEX_JS, AUTO_RENDER_JS = AUTO_RENDER_JS,
+    )
+}
 
-    let html_content = format!(r#"<!DOCTYPE html>
-<html lang="{}">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{} &mdash; {}</title>
-    <style>
-        {}
-
-        @page {{
-            size: A4;
-            margin: 25mm 20mm;
-        }}
-
-        body {{
-            font-family: 'Crimson Pro', Georgia, 'Times New Roman', 'Liberation Serif', serif;
-            font-size: 12pt;
-            color: #0f172a;
-            background-color: #f8fafc;
-            line-height: 1.7;
-            margin: 0;
-            padding: 32px 20px;
-        }}
-
-        .paper-manuscript {{
-            max-width: 1100px;
-            margin: 0 auto;
-            background: #ffffff;
-            padding: 48px 56px;
-            border-radius: 12px;
-            border: 1px solid #e2e8f0;
-            box-shadow: 0 10px 40px -10px rgba(15, 23, 42, 0.08);
-        }}
-
-        .paper-header {{
-            text-align: center;
-            border-top: 1.5pt solid #000000;
-            border-bottom: 1.5pt solid #000000;
-            padding: 22px 0 18px 0;
-            margin-bottom: 36px;
-        }}
-
-        .paper-institution {{
-            font-family: system-ui, -apple-system, sans-serif;
-            font-size: 0.78rem;
-            text-transform: uppercase;
-            letter-spacing: 1.6px;
-            color: #444444;
-            margin-bottom: 10px;
-        }}
-
-        .paper-title {{
-            font-size: 2.2rem;
-            font-weight: 700;
-            margin: 0 0 12px 0;
-            line-height: 1.25;
-            color: #000000;
-            word-break: break-all;
-            overflow-wrap: break-word;
-        }}
-
-        .paper-author-meta {{
-            font-style: italic;
-            font-size: 0.98rem;
-            color: #333333;
-        }}
-
-        .latex-abstract {{
-            width: 88%;
-            margin: 0 auto 38px auto;
-            font-size: 0.98rem;
-            font-style: italic;
-            line-height: 1.65;
-            text-align: justify;
-            border-left: 2.5pt solid #000000;
-            padding-left: 18px;
-        }}
-
-        .abstract-title {{
-            font-family: system-ui, sans-serif;
-            font-size: 0.8rem;
-            font-weight: bold;
-            text-transform: uppercase;
-            letter-spacing: 1.3px;
-            margin-bottom: 6px;
-            font-style: normal;
-            color: #000000;
-        }}
-
-        h2.paper-sec-title {{
-            font-size: 1.3rem;
-            font-weight: 700;
-            border-bottom: 0.75pt solid #000000;
-            padding-bottom: 4px;
-            margin-top: 42px;
-            margin-bottom: 18px;
-            color: #000000;
-        }}
-
-        .latex-eq-container {{
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin: 18px 0;
-            padding: 4px 0;
-        }}
-
-        .latex-eq-main {{
-            flex-grow: 1;
-            text-align: center;
-            overflow-x: auto;
-            font-family: 'Crimson Pro', Georgia, serif;
-            font-size: 1.15rem;
-        }}
-
-        .latex-eq-num {{
-            font-family: 'Crimson Pro', serif;
-            font-size: 1.05rem;
-            color: #222222;
-            padding-left: 16px;
-            user-select: none;
-        }}
-
-        .latex-prose {{
-            font-size: 1.08rem;
-            line-height: 1.72;
-            margin: 22px 0;
-            text-align: justify;
-        }}
-
-        .latex-figure {{
-            margin: 32px 0;
-            text-align: center;
-        }}
-
-        .fig-frame {{
-            border: 0.75pt solid #cccccc;
-            padding: 14px;
-            background: #ffffff;
-            display: inline-block;
-            max-width: 100%;
-            border-radius: 2px;
-        }}
-
-        .fig-frame-3d {{
-            width: 100%;
-            height: 600px;
-            padding: 0;
-            display: block;
-            border: 1px solid #cbd5e1;
-            background: #0f172a;
-            border-radius: 10px;
-            overflow: hidden;
-            box-shadow: 0 8px 30px rgba(0,0,0,0.18);
-        }}
-
-        @media (max-width: 768px) {{
-            body {{ padding: 12px 8px; }}
-            .paper-manuscript {{ padding: 24px 18px; border-radius: 8px; }}
-            .fig-frame-3d {{ height: 420px; }}
-        }}
-
-        .fig-caption {{
-            font-size: 0.9rem;
-            color: #333333;
-            margin-top: 10px;
-            font-style: italic;
-        }}
-
-        .source-code-box {{
-            background: #f8f9fa;
-            border: 1px solid #e9ecef;
-            border-radius: 3px;
-            padding: 18px;
-            font-family: 'Fira Code', 'Cascadia Code', Consolas, monospace;
-            font-size: 0.86rem;
-            white-space: pre-wrap;
-            overflow-x: auto;
-            color: #212529;
-            margin-bottom: 40px;
-        }}
-
-        @media print {{
-            body {{ padding: 0; background: #ffffff; }}
-            .paper-manuscript {{ max-width: 100%; padding: 0; border: none; box-shadow: none; }}
-        }}
-    </style>
-    <script>
-        {}
-    </script>
-    <script>
-        {}
-    </script>
-    <script>
-        document.addEventListener("DOMContentLoaded", function() {{
-            if (typeof renderMathInElement === 'function') {{
-                renderMathInElement(document.body, {{
-                    delimiters: [
-                        {{left: '\\[', right: '\\]', display: true}},
-                        {{left: '\\(', right: '\\)', display: false}}
-                    ],
-                    throwOnError: false
-                }});
-            }}
-        }});
-    </script>
-</head>
-<body>
-    <article class="paper-manuscript">
-        <header class="paper-header">
-            <div class="paper-institution">{}</div>
-            <h1 class="paper-title">{}</h1>
-            <div class="paper-author-meta">{} &bull; {} &bull; {}</div>
-        </header>
-
-        {}
-
-        <h2 class="paper-sec-title">{}</h2>
-        {}
-
-        <h2 class="paper-sec-title">{}</h2>
-        <pre class="source-code-box">{}</pre>
-    </article>
-</body>
-</html>
-    "#,
-        i18n.html_lang,
-        escape_html(&paper_title),
-        i18n.manuscript_title,
-        KATEX_CSS,
-        KATEX_JS,
-        AUTO_RENDER_JS,
-        escape_html(&paper_inst),
-        escape_html(&paper_title),
-        escape_html(&paper_author),
-        escape_html(&paper_date),
-        i18n.footer_engine,
-        abstract_html,
-        i18n.sec_evaluations,
-        content_html,
-        i18n.sec_appendix,
-        escape_html(code)
-    );
-
-    fs::write(output_path, html_content)?;
-    println!("\x1b[1;32m📄 {}\x1b[0m {}", i18n.html_generated, output_path.display());
+pub fn open_standalone_html(title: &str, output_path: &std::path::Path, code: &str, steps: &[ExecutionStep], theme: &str, auto_open: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let i18n = crate::workflow::labels();
+    fs::write(output_path, report_page(title, code, steps, theme))?;
+    println!("{} {}", i18n.html_generated, output_path.display());
     // Set for CLI integration tests, which must not pop an actual browser window.
-    if env::var_os("PHS_NO_OPEN").is_none() {
+    if auto_open && env::var_os("PHS_NO_OPEN").is_none() {
         open::that(output_path)?;
     }
     Ok(())
@@ -546,7 +338,7 @@ mod tests {
 
     #[test]
     fn format_val_latex_applies_gum_rounding_to_an_uncertain_quantity() {
-        let i18n = PhysureConfig::load().i18n();
+        let i18n = crate::workflow::labels();
         let q = Quantity::new_scalar(625.0, 40.0195264839553, RationalUnit::base("J"), None, None);
         let latex = format_val_latex(&PhsValue::Quantity(q), &i18n, None);
         assert!(latex.contains("630"), "expected the GUM-rounded mean, got: {latex}");
@@ -556,7 +348,7 @@ mod tests {
 
     #[test]
     fn format_val_latex_respects_a_precision_override() {
-        let i18n = PhysureConfig::load().i18n();
+        let i18n = crate::workflow::labels();
         let q = Quantity::new_scalar(std::f64::consts::PI, 0.0, RationalUnit::dimensionless(), None, None);
         let latex = format_val_latex(&PhsValue::Quantity(q), &i18n, Some(2));
         assert!(latex.contains("3.14"), "expected 2 decimal places, got: {latex}");

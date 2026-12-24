@@ -1,0 +1,26 @@
+# @title: Flight paths and launch conditions
+# @abstract: Compare five launch angles at the same initial speed. The curves use ideal projectile motion with constant gravity and no air resistance.
+
+use * from plot
+speed = 20 m/s
+gravity = 9.81 m/s^2
+fn duration(a) = 2 * speed * sin(a) / gravity
+fn height(a) = (speed * sin(a))^2 / (2 * gravity)
+fn reach(a) = speed^2 * sin(2 * a) / gravity
+fn launch(a) = vector(a / (1 deg), speed * cos(a) / (1 m/s), speed * sin(a) / (1 m/s), duration(a) / (1 s), height(a) / (1 m), reach(a) / (1 m))
+
+"Each line represents one launch. Read each axis on its own scale. The 45 degree launch travels farthest, while 75 degrees gives the highest peak."
+plot_nd(vector(launch(15 deg), launch(30 deg), launch(45 deg), launch(60 deg), launch(75 deg)), "Five launches across six dimensions", vector("Angle (deg)", "Vx (m/s)", "Vy (m/s)", "Time (s)", "Peak (m)", "Range (m)"))
+
+"Range is symmetric about 45 degrees. Complementary launch angles land at the same distance."
+plot(vector(0 deg, 15 deg, 30 deg, 45 deg, 60 deg, 75 deg, 90 deg), vector(reach(0 deg), reach(15 deg), reach(30 deg), reach(45 deg), reach(60 deg), reach(75 deg), reach(90 deg)), "Range by launch angle")
+
+"Varying both velocity components gives a surface of possible ranges. At a fixed vertical speed, range increases linearly with horizontal speed."
+fn distance(vx, vy) = 2 * vx * vy / gravity
+plot3d(distance, x: 0 m/s .. 20 m/s, y: 0 m/s .. 20 m/s, title: "Range by initial velocity")
+
+"A separate vector field illustrates clockwise rotation in the plane."
+plot_field("y", "-x", "Clockwise flow")
+
+"The last plot checks twelve dimensions with different scales, negative values and a constant final column."
+plot_nd(vector(vector(-20, 0, 4, 18, 1000, 12, 0.1, 3, -8, 70, 1, 5), vector(0, 3, 2, 22, 1500, 6, 0.3, 6, -4, 50, 3, 5), vector(20, 6, 3, 15, 1200, 9, 0.2, 9, -6, 60, 2, 5)), "Twelve-axis scale check")

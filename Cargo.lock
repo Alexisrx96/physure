@@ -1980,6 +1980,7 @@ dependencies = [
  "tiny_http",
  "toml",
  "ureq",
+ "url",
  "winreg",
 ]
 
@@ -2038,6 +2039,7 @@ dependencies = [
  "js-sys",
  "physure",
  "physure-script",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-test",
 ]

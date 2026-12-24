@@ -33,7 +33,7 @@ Write the magnitude and the unit exactly like you would on paper — no `Quantit
 constructor, no import. Running it prints:
 
 ```
-pressure                = 100.0 kPa
+L7  pressure = 100.0 kPa
 ```
 
 ## 2. Conversion with `=>`
@@ -46,7 +46,7 @@ pressure_bar = pressure => bar
 conversion factor to look up or get wrong:
 
 ```
-pressure_bar             = 1.0 bar
+L10  pressure_bar = 1.0 bar
 ```
 
 Converting to a dimensionally incompatible unit (say, `pressure => kg`) is a hard error, not a
@@ -66,9 +66,9 @@ multiplying by `mass` widens the error bar exactly the way the underlying statis
 should, with no separate calculation to keep in sync:
 
 ```
-velocity                = 25.0 ± 0.5 m / s
-mass                    = 2.00 ± 0.10 kg
-kinetic_energy          = 630 ± 40 J
+L13  velocity = 25.0 ± 0.5 m / s
+L14  mass = 2.00 ± 0.10 kg
+L15  kinetic_energy = 630 ± 40 J
 ```
 
 The displayed digits are also correlated to the uncertainty itself — showing an uncertainty to
@@ -111,7 +111,7 @@ above it — useful for a constant that only this one calculation needs, kept vi
 to where it's used instead of buried earlier in the script:
 
 ```
-force                   = 19.62 ± 0.98 N
+L18  force = 19.62 ± 0.98 N
 ```
 
 `pi` (or `π`) and the constants of the catalog are names you can use anywhere, each with its unit:
@@ -142,12 +142,41 @@ The pressure is 1.0 bar, the kinetic energy is 630 ± 40 J, and the force is 19.
 phs docs/tutorials/phs_primer.phs --html
 ```
 
-This runs the script exactly as before, but also writes a self-contained HTML report next to
-it (`phs_primer.html`) — every quantity, every intermediate step, every unit and uncertainty,
-laid out as a single offline document. Think of it as a photographed whiteboard: not just the
-final answer, but the whole derivation, in a form you can attach to an email or a ticket
-without anyone having to re-run anything to trust it. The report *is* the audit trail.
- 
+This saves `phs_primer.html` beside the script and opens it in your browser. Each
+calculation shows its source alongside the result. Select a line number to jump to the
+full script, or choose **Print** to print the report or save a PDF. Equations and their
+fonts are embedded so you can read the report offline.
+
+To choose a filename and skip opening the browser, run
+
+```bash
+phs docs/tutorials/phs_primer.phs --html -o primer.html --no-open
+```
+
+### Compare several measurements on one graph
+
+Run `phs docs/tutorials/plot_gallery.phs --html` to open the
+[flight example](plot_gallery.phs). Select **#3** on the first graph to follow
+the 45° launch from left to right. Its range is about 40.77 m. Select **#3**
+again to show all five launches. To compare two, select **#3**, choose **Compare**,
+then select **#5**. Each Δ is the second sample minus the first. The range
+decreases by about 20.39 m. On narrow screens, scroll the graph
+horizontally to see the remaining axes.
+
+**Data** opens the plotted values for curves and parallel coordinates. **CSV**
+exports all their rows, including samples that are dimmed. **SVG** saves the
+complete chart. Use **HTML** on a 3D surface to keep its interactive viewer.
+The **PHS** link in the appendix saves the original script.
+
+See [Scientific reports](report_lab.md) for themes, offline experiments,
+uncertainty analysis and multidimensional figures.
+
+`plot_nd(rows, title, labels)` draws one line per row. Supply at least two
+columns and the same number of values in every row. Labels are optional.
+Each axis spans its own minimum and maximum. A constant column stays centered.
+To combine different physical dimensions in one row, divide each measurement
+by its reference unit and put that unit in the label, as the example does.
+
 ## 6. Booleans, `not`/`and`/`or`, and assertions
 
 Comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`, `≈`) return a real boolean, `True` or `False`.
@@ -220,7 +249,7 @@ real instead of during a deadline.
 ```
 
 ```
-Error Details: Unit mismatch: expected 'm', got 'kg'
+Unit mismatch: expected 'm', got 'kg'
 ```
 
 You can't add a length to a mass — that's not a PHS limitation, it's the calculation itself
@@ -236,13 +265,13 @@ total = mass velocity
 ```
 
 ```
-Location: --> 3:14
+--> 3:14
 Missing operator between 'mass' and 'velocity': PhysureScript does not read two
 bare names side by side as a product. Write `mass * velocity` if you meant to multiply them,
 or add whatever operator belongs between them.
 ```
 
-It is reported as a syntax error ("Physure Syntax Error"), so nothing runs.
+It is reported as a syntax error ("Syntax error"), so nothing runs.
 
 `mass velocity` with the `*` left out by accident isn't read as a product — PHS has caught
 exactly the typo that, in a language willing to guess, would have silently multiplied two

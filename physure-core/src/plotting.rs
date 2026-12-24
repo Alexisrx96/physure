@@ -475,6 +475,7 @@ impl Mesh3DData {
     /// Needs the `html-viewer` feature (on by default).
     #[cfg(feature = "html-viewer")]
     pub fn export_html_threejs(&self) -> String {
+        let view_controls = include_str!("view_controls.js");
         let verts = self.vertices();
         let faces = self.faces();
         let colors = self.colors_rgb(&verts);
@@ -492,6 +493,18 @@ impl Mesh3DData {
         let y_label_clean = sanitize_unit_label(&self.y_label);
         let z_label_clean = sanitize_unit_label(&self.z_label);
 
+        // Raw samples, before the viewer normalizes height. Only a regular grid
+        // admits a row slice; a general mesh need not have separable axes.
+        let grid = if self.x_grid.len() == self.cols && self.y_grid.len() == self.rows
+            && self.rows > 1 && self.cols > 1 && self.z_grid.len() == self.rows * self.cols
+            && self.x_grid.iter().chain(&self.y_grid).chain(&self.z_grid).all(|n| n.is_finite())
+        {
+            format!(r#"<script id="physure-grid" type="application/json">[{:?},{:?},{:?}]</script>"#,
+                self.x_grid, self.y_grid, self.z_grid)
+        } else {
+            String::new()
+        };
+        let title = self.title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         format!(
             r#"<!DOCTYPE html>
 <html lang="en">
@@ -499,6 +512,7 @@ impl Mesh3DData {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>{}</title>
+    {grid}
     <style>
         *, *::before, *::after {{ box-sizing: border-box; }}
         html, body {{ width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background-color: #0f172a; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; position: relative; -webkit-tap-highlight-color: transparent; touch-action: none; }}
@@ -518,6 +532,7 @@ impl Mesh3DData {
         #hud h2 {{ margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #38bdf8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.3px; }}
         #hud p {{ margin: 3px 0; font-size: 11.5px; color: #cbd5e1; line-height: 1.4; }}
         #hud p strong {{ color: #94a3b8; font-weight: 600; }}
+        @media print {{ #view-tools {{display:none}} }}
         .controls-info {{ margin-top: 10px; font-size: 10.5px; color: #64748b; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; line-height: 1.5; }}
 
         /* ── Toggle button ── */
@@ -590,6 +605,12 @@ impl Mesh3DData {
             .cb-gradient {{ height: 60px; width: 8px; }}
             .cb-labels {{ height: 60px; font-size: 7px; }}
         }}
+        @media print {{
+            html {{ print-color-adjust: exact; -webkit-print-color-adjust: exact; }}
+            #canvas-container canvas {{ width: 100% !important; height: 100% !important; object-fit: contain; }}
+            #hud-toggle, .controls-info, #tooltip {{ display: none !important; }}
+            #hud, #colorbar {{ background: #0f172a; backdrop-filter: none; box-shadow: none; }}
+        }}
     </style>
     <script>{}</script>
     <script>{}</script>
@@ -657,7 +678,7 @@ impl Mesh3DData {
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x0f172a);
 
-        const camera = new THREE.PerspectiveCamera(45, (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight), 0.1, 1000);
+        let camera = new THREE.PerspectiveCamera(45, (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight), 0.1, 1000);
         const renderer = new THREE.WebGLRenderer({{ antialias: true }});
         renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -698,7 +719,7 @@ impl Mesh3DData {
         mesh.add(wireframe);
 
         /* ── Grid helper ── */
-        const gridScale = Math.max(size.x, size.y) * 1.5;
+        const gridScale = Math.max(size.x, size.z) * 1.5;
         const gridHelper = new THREE.GridHelper(gridScale, 20, 0x38bdf8, 0x1e293b);
         gridHelper.position.set(center.x, bbox.min.y, center.z);
         scene.add(gridHelper);
@@ -737,15 +758,17 @@ impl Mesh3DData {
             mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
             mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
             raycaster.setFromCamera(mouse, camera);
-            const intersects = raycaster.intersectObject(mesh);
+            if (event.target !== renderer.domElement) {{ tooltip.style.display='none'; return; }}
+            const intersects = raycaster.intersectObject(mesh).filter(hit => !renderer.localClippingEnabled || hit.point.y <= plane.constant);
             if (intersects.length > 0) {{
                 const pt = intersects[0].point;
                 const normX = size.x > 1e-6 ? (pt.x - bbox.min.x) / size.x : 0;
                 const normY = size.y > 1e-6 ? (pt.y - bbox.min.y) / size.y : 0;
                 const normZ = size.z > 1e-6 ? (pt.z - bbox.min.z) / size.z : 0;
                 const realX = xMin + normX * (xMax - xMin);
-                const realY = yMin + normY * (yMax - yMin);
-                const realZ = zMin + normZ * (zMax - zMin);
+                // The renderer stores physical (x, y, z) as (x, z, y).
+                const realY = yMin + normZ * (yMax - yMin);
+                const realZ = zMin + normY * (zMax - zMin);
                 tooltip.style.display = 'block';
                 const tx = Math.min(clientX + 14, window.innerWidth - 220);
                 const ty = Math.min(clientY + 14, window.innerHeight - 80);
@@ -762,14 +785,16 @@ impl Mesh3DData {
         window.addEventListener('pointermove', handlePointer);
 
         /* ── Camera positioning ── */
-        camera.position.set(center.x + maxDim * 1.4, center.y + maxDim * 1.1, center.z + maxDim * 1.7);
+        camera.position.set(center.x - maxDim * 1.2, center.y + maxDim * 1.45, center.z + maxDim * 1.25);
         camera.lookAt(center);
         controls.target.copy(center);
 
+        {view_controls}
         /* ── Responsive resize ── */
         function updateSize() {{
             const w = container.clientWidth || window.innerWidth;
             const h = container.clientHeight || window.innerHeight;
+            fitProjection(w,h);
             camera.aspect = w / (h || 1);
             camera.updateProjectionMatrix();
             renderer.setSize(w, h);
@@ -790,10 +815,10 @@ impl Mesh3DData {
 </body>
 </html>
 "#,
-            self.title,
+            title,
             THREE_JS,
             ORBIT_CONTROLS_JS,
-            self.title,
+            title,
             x_min, x_max, x_label_clean,
             y_min, y_max, y_label_clean,
             z_min, z_max, z_label_clean,

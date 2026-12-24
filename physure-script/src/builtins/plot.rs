@@ -18,7 +18,29 @@ pub(crate) fn eval_plot_builtin_with_kwargs(
     env: &std::collections::HashMap<String, PhsValue>,
 ) -> PhysureResult<Option<PhsValue>> {
     match name {
-        "plot" => plot_2d(args),
+        "plot" => match args {
+            [PhsValue::String(formula), PhsValue::String(variable), lo, hi] => {
+                let bound = |value: &PhsValue| super::dimensions::plain_number(value)
+                    .filter(|x| x.is_finite())
+                    .ok_or_else(|| PhysureError::Generic("plot requires finite dimensionless limits".into()));
+                let mut local = env.clone();
+                local.remove(variable);
+                let expression = preprocess_symbolic_expression(formula, interpreter, &local)?;
+                let program = crate::parser::parse_phs(&expression)?;
+                let [crate::ast::Statement::Expr(expr)] = program.statements.as_slice() else {
+                    return Err(PhysureError::Generic("plot expects one expression".into()));
+                };
+                let mut xs = Vec::new();
+                let mut ys = Vec::new();
+                for x in grid(bound(lo)?, bound(hi)?, 101) {
+                    xs.push(PhsValue::Number(x));
+                    local.insert(variable.clone(), PhsValue::Number(x));
+                    ys.push(interpreter.eval_expr(expr, &local)?);
+                }
+                plot_2d(&[PhsValue::Vector(xs), PhsValue::Vector(ys), args[0].clone()])
+            }
+            _ => plot_2d(args),
+        },
         "plot3d" | "export3d" | "export_3d" => plot_3d(name, args, kwargs, interpreter, env),
         "plot_field" => plot_field(args, interpreter, env),
         "plot_nd" => plot_nd(args),
@@ -45,16 +67,19 @@ fn plot_2d(args: &[PhsValue]) -> PhysureResult<Option<PhsValue>> {
         _ => "Physure Live Plot".to_string(),
     };
 
-    let ((x_arr, x_unit), (y_arr, y_unit)) = if args.len() >= 2 {
-        (extract_vec_f64_and_unit(&args[0]), extract_vec_f64_and_unit(&args[1]))
+    let ((x_arr, x_unit, ux), (y_arr, y_unit, uy)) = if args.len() >= 2 {
+        (extract_vec_f64_and_unit(&args[0])?, extract_vec_f64_and_unit(&args[1])?)
     } else {
-        let (y_a, y_u) = extract_vec_f64_and_unit(&args[0]);
+        let (y_a, y_u, uy) = extract_vec_f64_and_unit(&args[0])?;
         let x_a: Vec<f64> = (0..y_a.len()).map(|i| i as f64).collect();
-        ((x_a, String::new()), (y_a, y_u))
+        ((x_a, String::new(), vec![0.0; y_a.len()]), (y_a, y_u, uy))
     };
 
+    if x_arr.len() != y_arr.len() || x_arr.is_empty() {
+        return Err(PhysureError::Generic("plot requires equally sized, non-empty axes".into()));
+    }
     let ascii_plot = draw_ascii_plot(&x_arr, &y_arr, &title, &x_unit, &y_unit);
-    let svg_plot = draw_svg_plot(&x_arr, &y_arr, &title, &x_unit, &y_unit);
+    let svg_plot = draw_svg_plot(&x_arr, &y_arr, &ux, &uy, &title, &x_unit, &y_unit);
     Ok(plot_value(title, &x_unit, &y_unit, ascii_plot, svg_plot))
 }
 
@@ -306,33 +331,37 @@ fn plot_nd(args: &[PhsValue]) -> PhysureResult<Option<PhsValue>> {
         _ => "N-Dimensional Parallel Coordinates Plot".to_string(),
     };
 
-    let (svg_plot, ascii_plot) = draw_nd_parallel_coords_svg(data, &title)?;
+    let (svg_plot, ascii_plot) = draw_nd_parallel_coords_svg(data, &title, args.get(2))?;
     Ok(plot_value(title, "dim", "val", ascii_plot, svg_plot))
 }
 
-fn extract_vec_f64_and_unit(val: &PhsValue) -> (Vec<f64>, String) {
-    match val {
-        PhsValue::Number(n) => (vec![*n], String::new()),
-        PhsValue::Quantity(q) => (vec![q.value.mean()], q.unit.__repr__()),
-        PhsValue::Vector(vec) => {
-            let mut nums = Vec::new();
-            let mut unit_str = String::new();
-            for item in vec {
-                match item {
-                    PhsValue::Number(n) => nums.push(*n),
-                    PhsValue::Quantity(q) => {
-                        nums.push(q.value.mean());
-                        if unit_str.is_empty() {
-                            unit_str = q.unit.__repr__();
-                        }
-                    }
-                    _ => {}
-                }
+fn extract_vec_f64_and_unit(val: &PhsValue) -> PhysureResult<(Vec<f64>, String, Vec<f64>)> {
+    let items = match val {
+        PhsValue::Vector(items) => items.as_slice(),
+        _ => std::slice::from_ref(val),
+    };
+    let mut values = Vec::with_capacity(items.len());
+    let mut errors = Vec::with_capacity(items.len());
+    let mut label = String::new();
+    let mut unit = None;
+    for item in items {
+        let (n, u) = match item {
+            PhsValue::Number(n) => (*n, 0.0),
+            PhsValue::Quantity(q) => {
+                let target = unit.get_or_insert_with(|| q.unit.clone());
+                let (n, u, name) = if q.unit == *target { q.display_parts() } else { q.convert_to(target)?.display_parts() };
+                label = name;
+                (n, u)
             }
-            (nums, unit_str)
+            _ => return Err(PhysureError::Generic("plot requires numeric coordinates".into())),
+        };
+        if !n.is_finite() || !u.is_finite() {
+            return Err(PhysureError::Generic("plot requires finite coordinates".into()));
         }
-        _ => (Vec::new(), String::new()),
+        values.push(n);
+        errors.push(u);
     }
+    Ok((values, label, errors))
 }
 
 /// The curve's height at `x_val`, by linear interpolation between the neighbouring points (the end values
@@ -422,23 +451,15 @@ fn draw_ascii_plot(x: &[f64], y: &[f64], title: &str, x_unit: &str, y_unit: &str
     lines.join("\n")
 }
 
-fn draw_svg_plot(x: &[f64], y: &[f64], title: &str, x_unit: &str, y_unit: &str) -> String {
-    if x.is_empty() || y.is_empty() {
-        return String::new();
-    }
-    let n = x.len().min(y.len());
-    let mut pairs: Vec<(f64, f64)> = x[..n].iter().zip(y[..n].iter()).map(|(&a, &b)| (a, b)).collect();
-    pairs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-
-    let x_min = pairs[0].0;
-    let x_max = pairs.last().unwrap().0;
-
-    let mut y_min = f64::INFINITY;
-    let mut y_max = f64::NEG_INFINITY;
-    for &(_, val) in &pairs {
-        if val < y_min { y_min = val; }
-        if val > y_max { y_max = val; }
-    }
+fn draw_svg_plot(x: &[f64], y: &[f64], ux: &[f64], uy: &[f64], title: &str, x_unit: &str, y_unit: &str) -> String {
+    let n = x.len();
+    let mut pairs: Vec<_> = (0..n).map(|i| (x[i], y[i], ux[i], uy[i])).collect();
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let x_min = pairs.iter().map(|&(x,_,u,_)| x-u).fold(f64::INFINITY,f64::min);
+    let x_max = pairs.iter().map(|&(x,_,u,_)| x+u).fold(f64::NEG_INFINITY,f64::max);
+    let y_min = pairs.iter().map(|&(_,y,_,u)| y-u).fold(f64::INFINITY,f64::min);
+    let y_max = pairs.iter().map(|&(_,y,_,u)| y+u).fold(f64::NEG_INFINITY,f64::max);
+    let uncertain = pairs.iter().any(|&(_,_,u,v)| u>0.0 || v>0.0);
     let y_span = if y_max != y_min { y_max - y_min } else { 1.0 };
     let x_span = if x_max != x_min { x_max - x_min } else { 1.0 };
 
@@ -447,31 +468,66 @@ fn draw_svg_plot(x: &[f64], y: &[f64], title: &str, x_unit: &str, y_unit: &str) 
     let padding_left = 80.0;
     let padding_bottom = 50.0;
     let padding_top = 40.0;
-    let padding_right = 30.0;
+    let padding_right = 45.0;
 
     let plot_w = width - padding_left - padding_right;
     let plot_h = height - padding_top - padding_bottom;
 
-    let points: Vec<String> = pairs.iter().map(|&(px, py)| {
+    let mut markers = String::new();
+    let mut points = Vec::with_capacity(n);
+    // Keep the measured coordinates for inspection and export, independent of SVG rounding.
+    let mut upper = Vec::new();
+    let mut lower = Vec::new();
+    for &(px, py, u, v) in &pairs {
+        use std::fmt::Write;
         let sx = padding_left + ((px - x_min) / x_span) * plot_w;
         let sy = padding_top + (1.0 - (py - y_min) / y_span) * plot_h;
-        format!("{:.1},{:.1}", sx, sy)
-    }).collect();
-
+        points.push(format!("{sx:.1},{sy:.1}"));
+        if uncertain {
+            let dx = u / x_span * plot_w;
+            let dy = v / y_span * plot_h;
+            upper.push(format!("{sx:.2},{:.2}",sy-dy));
+            lower.push(format!("{sx:.2},{:.2}",sy+dy));
+            if n <= 200 {
+                write!(markers, r##"<path stroke="#31547c" d="M{} {sy}H{}M{sx} {}V{}"/>"##,sx-dx,sx+dx,sy-dy,sy+dy).unwrap();
+            }
+        }
+        if n <= 200 {
+            write!(markers, r##"<circle cx="{sx:.1}" cy="{sy:.1}" r="3.2" fill="white" stroke="#01786e" stroke-width="1.8"><title>{px}, {py}</title></circle>"##).unwrap();
+        }
+    }
     let points_str = points.join(" ");
+    let samples = pairs.iter().map(|(x, y, u, v)| if uncertain { format!("{x},{y},{u},{v}") } else { format!("{x},{y}") }).collect::<Vec<_>>().join(" ");
+    let mut grid = String::new();
+    for i in 1..4 {
+        use std::fmt::Write;
+        let t = i as f64 / 4.0;
+        let sx = padding_left + t * plot_w;
+        let sy = padding_top + (1.0 - t) * plot_h;
+        if x_min != x_max {
+            write!(grid, r##"<path d="M{sx} {padding_top}v{plot_h}" stroke="#dce6ea"/><text x="{sx}" y="320" text-anchor="middle">{}</text>"##, tick(x_min + t * x_span)).unwrap();
+        }
+        if y_min != y_max {
+            write!(grid, r##"<path d="M{padding_left} {sy}h{plot_w}" stroke="#dce6ea"/><text x="72" y="{sy}" text-anchor="end">{}</text>"##, tick(y_min + t * y_span)).unwrap();
+        }
+    }
 
     let fill_first = format!("{:.1},{:.1}", padding_left, padding_top + plot_h);
     let fill_last = format!("{:.1},{:.1}", padding_left + plot_w, padding_top + plot_h);
-    let fill_points = format!("{} {} {}", fill_first, points_str, fill_last);
+    let fill_points = if uncertain {
+        upper.extend(lower.into_iter().rev());
+        upper.join(" ")
+    } else { format!("{fill_first} {points_str} {fill_last}") };
+    let legend = if uncertain { r##"<text x="555" y="35" text-anchor="end" font-size="10" fill="#31547c">±1 u</text>"## } else { "" };
 
     let x_label = if x_unit.is_empty() { "x".to_string() } else { format!("x ({})", x_unit) };
     let y_label = if y_unit.is_empty() { "y".to_string() } else { format!("y ({})", y_unit) };
 
     format!(
-        r###"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="background-color:#1e1e1e; font-family:sans-serif;"><rect width="100%" height="100%" fill="#1e1e1e"/><text x="{title_x}" y="25" fill="#569cd6" font-size="14" font-weight="bold" text-anchor="middle">{title}</text><rect x="{pl}" y="{pt}" width="{pw}" height="{ph}" fill="#252526" stroke="#444444" stroke-width="1"/><polygon points="{fill_points}" fill="#4ec9b0" fill-opacity="0.15"/><polyline points="{points_str}" fill="none" stroke="#4ec9b0" stroke-width="2.5" stroke-linecap="round"/><text x="{pl}" y="{y_max_y}" fill="#cccccc" font-size="10" text-anchor="end" dx="-8">{y_max:.3e}</text><text x="{pl}" y="{y_min_y}" fill="#cccccc" font-size="10" text-anchor="end" dx="-8">{y_min:.3e}</text><text x="{pl}" y="{x_min_y}" fill="#cccccc" font-size="10" text-anchor="middle">{x_min:.3e}</text><text x="{x_max_x}" y="{x_min_y}" fill="#cccccc" font-size="10" text-anchor="middle">{x_max:.3e}</text><text x="{title_x}" y="{x_lbl_y}" fill="#cccccc" font-size="11" text-anchor="middle">{x_label}</text><text x="15" y="{y_lbl_y}" fill="#cccccc" font-size="11" text-anchor="middle" transform="rotate(-90 15 {y_lbl_y})">{y_label}</text></svg>"###,
+        r###"<svg xmlns="http://www.w3.org/2000/svg" class="curve" data-points="{samples}" data-x="{x_label}" data-y="{y_label}" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="background-color:#f5f9fa; font-family:sans-serif;"><rect width="100%" height="100%" fill="#f5f9fa"/><text x="{title_x}" y="25" fill="#19364b" font-size="14" font-weight="bold" text-anchor="middle">{title}</text><rect x="{pl}" y="{pt}" width="{pw}" height="{ph}" fill="#ffffff" stroke="#bacdd4" stroke-width="1"/><g fill="#354e62" font-size="10">{grid}</g>{legend}<polygon points="{fill_points}" fill="#01786e" fill-opacity="0.15"/><polyline points="{points_str}" fill="none" stroke="#01786e" stroke-width="2.5" stroke-linecap="round"/>{markers}<text x="{pl}" y="{y_max_y}" fill="#354e62" font-size="10" text-anchor="end" dx="-8">{y_max}</text><text x="{pl}" y="{y_min_y}" fill="#354e62" font-size="10" text-anchor="end" dx="-8">{y_min}</text><text x="{pl}" y="{x_min_y}" fill="#354e62" font-size="10" text-anchor="middle">{x_min}</text><text x="{x_max_x}" y="{x_min_y}" fill="#354e62" font-size="10" text-anchor="middle">{x_max}</text><text x="{title_x}" y="{x_lbl_y}" fill="#354e62" font-size="11" text-anchor="middle">{x_label}</text><text x="15" y="{y_lbl_y}" fill="#354e62" font-size="11" text-anchor="middle" transform="rotate(-90 15 {y_lbl_y})">{y_label}</text></svg>"###,
         w = width, h = height,
         title_x = width / 2.0,
-        title = title,
+        title = svg_text(title),
         pl = padding_left, pt = padding_top, pw = plot_w, ph = plot_h,
         fill_points = fill_points,
         points_str = points_str,
@@ -481,8 +537,8 @@ fn draw_svg_plot(x: &[f64], y: &[f64], title: &str, x_unit: &str, y_unit: &str) 
         x_max_x = padding_left + plot_w,
         x_lbl_y = padding_top + plot_h + 38.0,
         y_lbl_y = padding_top + plot_h / 2.0,
-        x_min = x_min, x_max = x_max, y_min = y_min, y_max = y_max,
-        x_label = x_label, y_label = y_label
+        x_min = tick(x_min), x_max = tick(x_max), y_min = tick(y_min), y_max = tick(y_max),
+        x_label = svg_text(&x_label), y_label = svg_text(&y_label)
     )
 }
 
@@ -518,6 +574,7 @@ fn draw_vector_field_svg(
     let padding_top = 50.0;
 
     let mut arrows = Vec::new();
+    let mut vectors = Vec::new();
 
     for i in 0..grid_size {
         let gx = -2.0 + (i as f64) * 4.0 / ((grid_size - 1) as f64);
@@ -533,6 +590,7 @@ fn draw_vector_field_svg(
             let u = match interpreter.eval_expr(&u_ast, &env) { Ok(PhsValue::Number(n)) => n, Ok(PhsValue::Quantity(q)) => q.value.mean(), _ => 0.0 };
             let v = match interpreter.eval_expr(&v_ast, &env) { Ok(PhsValue::Number(n)) => n, Ok(PhsValue::Quantity(q)) => q.value.mean(), _ => 0.0 };
 
+            vectors.push(format!("{gx},{gy},{u},{v}"));
             let len = (u * u + v * v).sqrt();
             let scale = if len > 1e-6 { (15.0 / len).min(18.0) } else { 0.0 };
             let ex = sx + u * scale;
@@ -548,8 +606,8 @@ fn draw_vector_field_svg(
     }
 
     Ok(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 400\" width=\"100%\" height=\"100%\"><defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"5\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#58a6ff\"/></marker></defs><rect width=\"100%\" height=\"100%\" fill=\"#0d1117\"/><text x=\"300\" y=\"30\" text-anchor=\"middle\" fill=\"#58a6ff\" font-family=\"sans-serif\" font-size=\"16\" font-weight=\"bold\">{}</text>{}</svg>",
-        title, arrows.join("\n")
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 400\" width=\"100%\" height=\"100%\" data-field=\"{}\"><defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"5\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#58a6ff\"/></marker></defs><rect width=\"100%\" height=\"100%\" fill=\"#0d1117\"/><text x=\"300\" y=\"30\" text-anchor=\"middle\" fill=\"#58a6ff\" font-family=\"sans-serif\" font-size=\"16\" font-weight=\"bold\">{}</text>{}</svg>",
+        vectors.join(" "), svg_text(title), arrows.join("\n")
     ))
 }
 
@@ -557,61 +615,122 @@ fn draw_vector_field_ascii(_u_expr: &str, _v_expr: &str, title: &str, _interpret
     Ok(format!("↗️ {} [Vector Field View]", title))
 }
 
-fn draw_nd_parallel_coords_svg(val: &PhsValue, title: &str) -> PhysureResult<(String, String)> {
-    let extract_rows = match val {
-        PhsValue::Vector(rows) => rows,
-        _ => return Err(PhysureError::Generic("plot_nd expects a 2D matrix of data points".into())),
-    };
-    let mut matrix: Vec<Vec<f64>> = Vec::new();
-    for r in extract_rows {
-        match r {
-            PhsValue::Vector(cols) => {
-                let row_nums: Vec<f64> = cols.iter().map(|item| match item {
-                    PhsValue::Number(n) => *n,
-                    PhsValue::Quantity(q) => q.value.mean(),
-                    _ => 0.0,
-                }).collect();
-                matrix.push(row_nums);
-            }
-            _ => {}
-        }
-    }
-    if matrix.is_empty() {
-        return Err(PhysureError::Generic("plot_nd matrix is empty".into()));
-    }
-    let num_dims = matrix[0].len();
-    let num_samples = matrix.len();
-
-    let width = 600.0;
-    let height = 400.0;
-    let padding_left = 60.0;
-    let padding_right = 40.0;
-    let padding_top = 60.0;
-    let padding_bottom = 50.0;
-    let plot_w = width - padding_left - padding_right;
-    let plot_h = height - padding_top - padding_bottom;
-
-    let mut svg_lines = Vec::new();
-    for row_idx in 0..num_samples {
-        let mut path_pts = Vec::new();
-        for dim in 0..num_dims {
-            let sx = padding_left + (dim as f64) * plot_w / ((num_dims - 1).max(1) as f64);
-            let val = matrix[row_idx][dim];
-            let sy = padding_top + (1.0 - (val / 10.0).clamp(-1.0, 1.0) * 0.5 - 0.5) * plot_h;
-            path_pts.push(format!("{:.1},{:.1}", sx, sy));
-        }
-        let hue = (row_idx as f64 * 360.0 / num_samples as f64) % 360.0;
-        svg_lines.push(format!(
-            "<polyline points=\"{}\" fill=\"none\" stroke=\"hsl({:.0},70%,60%)\" stroke-width=\"2\" opacity=\"0.75\"/>",
-            path_pts.join(" "), hue
-        ));
-    }
-
-    let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 400\" width=\"100%\" height=\"100%\"><rect width=\"100%\" height=\"100%\" fill=\"#0d1117\"/><text x=\"300\" y=\"35\" text-anchor=\"middle\" fill=\"#58a6ff\" font-family=\"sans-serif\" font-size=\"16\" font-weight=\"bold\">{}</text>{}</svg>",
-        title, svg_lines.join("\n")
-    );
-    let ascii = format!("🌐 {} [N-D Parallel Coordinates: {} dimensions, {} samples]", title, num_dims, num_samples);
-    Ok((svg, ascii))
+fn svg_text(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
+fn tick(value: f64) -> String {
+    if value != 0.0 && !(0.001..10000.0).contains(&value.abs()) {
+        format!("{value:.3e}")
+    } else {
+        format!("{value:.3}").trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+}
+
+/// Rows are samples. Each column has an independent scale in the first sample's unit.
+fn draw_nd_parallel_coords_svg(
+    val: &PhsValue,
+    title: &str,
+    labels: Option<&PhsValue>,
+) -> PhysureResult<(String, String)> {
+    use physure_core::units::RationalUnit;
+    use std::fmt::Write;
+    let error = |reason: &str| PhysureError::Generic(format!("plot_nd {reason}"));
+    let PhsValue::Vector(rows) = val else {
+        return Err(error("expects a 2D matrix of data points"));
+    };
+    let Some(PhsValue::Vector(first)) = rows.first() else {
+        return Err(error("expects a non-empty 2D matrix of data points"));
+    };
+    let dims = first.len();
+    if dims < 2 {
+        return Err(error("requires at least two dimensions"));
+    }
+    let units: Vec<_> = first.iter().map(|v| match v {
+        PhsValue::Quantity(q) => q.unit.clone(),
+        _ => RationalUnit::dimensionless(),
+    }).collect();
+    let mut names = Vec::new();
+    for (i, unit) in units.iter().enumerate() {
+        let mut name = match labels {
+            None => format!("D{}", i + 1),
+            Some(PhsValue::Vector(items)) if items.len() == dims => match &items[i] {
+                PhsValue::String(text) if !text.trim().is_empty() => text.clone(),
+                _ => return Err(error("requires non-empty text for each axis label")),
+            },
+            _ => return Err(error("expects one label per dimension")),
+        };
+        if !unit.dimensions.is_empty() {
+            name.push_str(&format!(" ({})", unit.__repr__()));
+        }
+        names.push(svg_text(&name));
+    }
+    let mut bounds = vec![(f64::INFINITY, f64::NEG_INFINITY); dims];
+    let mut matrix = Vec::new();
+    for (index, sample) in rows.iter().enumerate() {
+        let PhsValue::Vector(cols) = sample else {
+            return Err(error("expects a 2D matrix of data points"));
+        };
+        if cols.len() != dims {
+            return Err(error(&format!("row {} has {} values, expected {dims}", index + 1, cols.len())));
+        }
+        let mut row = Vec::with_capacity(dims);
+        for (i, item) in cols.iter().enumerate() {
+            let value = match item {
+                PhsValue::Number(n) if units[i].dimensions.is_empty() => *n,
+                PhsValue::Quantity(q) if q.unit == units[i] => q.value.mean(),
+                PhsValue::Quantity(q) => q.convert_to(&units[i])?.value.mean(),
+                _ => return Err(error("requires numeric values with compatible units per column")),
+            };
+            if !value.is_finite() {
+                return Err(error("requires finite values"));
+            }
+            bounds[i].0 = bounds[i].0.min(value);
+            bounds[i].1 = bounds[i].1.max(value);
+            row.push(value);
+        }
+        matrix.push(row);
+    }
+
+    let width = (dims * 116).max(580);
+    let x = |i: usize| 58.0 + i as f64 * (width - 116) as f64 / (dims - 1) as f64;
+    let mut svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" class="parallel" viewBox="0 0 {width} 352" width="{width}" height="352" role="img" font-family="system-ui,sans-serif" font-size="12" text-anchor="middle" fill="#19364b"><title>{}</title><rect width="100%" height="100%" fill="#f5f9fa"/>"##, svg_text(title));
+    for y in [68, 124, 180, 236, 292] {
+        write!(svg, r##"<path d="M58 {y} H{}" stroke="#d6e2e6" stroke-dasharray="4 4"/>"##, width - 58).unwrap();
+    }
+    for (i, &(min, max)) in bounds.iter().enumerate() {
+        let pos = x(i);
+        let name = &names[i];
+        let fit = if name.chars().count() > 14 { r#" textLength="106" lengthAdjust="spacingAndGlyphs""# } else { "" };
+        write!(svg, r##"<g transform="translate({pos} 0)"><text y="25" font-weight="600"{fit}>{name}</text><path d="M0 68V292" stroke="#92aab5"/>"##).unwrap();
+        if min == max {
+            write!(svg, r#"<text y="54">= {}</text>"#, tick(min)).unwrap();
+        } else {
+            write!(svg, r#"<text y="54">{}</text><text y="317">{}</text>"#, tick(max), tick(min)).unwrap();
+        }
+        svg.push_str("</g>");
+    }
+    let palette = ["#01786e", "#b15010", "#3454bb", "#933981", "#507410", "#a73147"];
+    for (index, row) in matrix.iter().enumerate() {
+        let mut points = Vec::new();
+        let mut dots = String::new();
+        for (i, &v) in row.iter().enumerate() {
+            let (min, max) = bounds[i];
+            let fraction = if min == max {
+                0.5
+            } else if (max - min).is_infinite() {
+                (v / 2.0 - min / 2.0) / (max / 2.0 - min / 2.0)
+            } else {
+                (v - min) / (max - min)
+            };
+            let (px, py) = (x(i), 292.0 - 224.0 * fraction);
+            points.push(format!("{px:.2},{py:.2}"));
+            write!(dots, r#"<circle cx="{px:.2}" cy="{py:.2}" r="3.6" data-value="{v}"><title>#{} · {} = {v}</title></circle>"#, index + 1, names[i]).unwrap();
+        }
+        let color = palette[index % palette.len()];
+        write!(svg, r#"<g class="sample" fill="{color}"><polyline points="{}" stroke="{color}" fill="none" stroke-width="2.4" stroke-linejoin="round"/>{dots}</g>"#, points.join(" ")).unwrap();
+    }
+    svg.push_str("</svg>");
+    let ascii = format!("{title} [N-D Parallel Coordinates: {dims} dimensions, {} samples]", rows.len());
+    Ok((svg, ascii))
+}

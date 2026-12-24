@@ -364,3 +364,76 @@ fn test_serve_subcommand_via_cli() {
 }
 
 
+
+#[test]
+fn a_report_links_results_to_source_and_embeds_its_fonts() {
+    let path = "temp_report_steps.html";
+    let output = Command::new(get_phs_bin())
+        .args(["mass = 2 kg\nforce = mass * 3 m/s^2", "--html", "--no-open", "-o", path])
+        .output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let html = fs::read_to_string(path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(html.contains(r##"href="#L2">L2</a><code>force = mass * 3 m/s^2</code>"##));
+    assert!(html.contains(r#"<li id="L2">"#));
+    assert!(html.contains("data:font/woff2;base64,"));
+    assert!(!html.contains("url(fonts/"));
+    assert!(!html.contains("= ="));
+}
+
+#[test]
+fn piped_execution_is_plain_and_keeps_reassignments_in_order() {
+    let output = Command::new(get_phs_bin()).arg("x = 1 m\nx = 2 m").output().unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success());
+    assert!(!text.contains('\x1b'));
+    assert!(text.contains("L1  x = 1.0 m\n   L2  x = 2.0 m"), "{text}");
+}
+
+#[test]
+fn gallery_embeds_curves_fields_surfaces_and_parallel_coordinates() {
+    let path = "temp_gallery.html";
+    let output = Command::new(get_phs_bin())
+        .args(["../docs/tutorials/plot_gallery.phs", "--html", "--no-open", "-o", path])
+        .output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let html = fs::read_to_string(path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(html.matches("<figure ").count(), 5);
+    assert_eq!(html.matches(r#"class="sample""#).count(), 8);
+    assert_eq!(html.matches(r#"class="parallel""#).count(), 2);
+    assert!(html.contains("data:text/html;charset=utf-8;base64,"));
+    assert!(html.contains(">Range (m)</text>"));
+    assert!(html.contains(r#"<figure id="figure-1""#));
+    assert!(html.contains(r##"class="origin" href="#L13""##));
+    assert!(html.contains(r#"class="curve" data-points="0,0 15,20.387"#));
+    assert!(html.contains(r#"download="report.phs""#));
+}
+
+#[test]
+fn interactive_reports_capture_dimensions_and_only_opt_in_to_the_runtime() {
+    for theme in ["academic","engineering","interactive"] {
+        let path = format!("temp_flight_{theme}.html");
+        let out = Command::new(get_phs_bin())
+            .args(["../docs/tutorials/flight_lab.phs","--html","--theme",theme,"--no-open","-o",&path])
+            .output().unwrap();
+        assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+        let page=fs::read_to_string(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert!(page.contains(&format!(r#"<body class="{theme}">"#)));
+        assert_eq!(page.contains("wasm_bindgen.initSync"), theme == "interactive");
+        let data = page.lines().find_map(|l| l.strip_prefix("const run = ")).unwrap();
+        let evidence: serde_json::Value = serde_json::from_str(data.trim_end_matches(';')).unwrap();
+        assert_eq!(evidence["sha256"].as_str().unwrap().len(),64);
+        assert_eq!(evidence["inputs"][0]["range"][0],10.0);
+        let energy = evidence["results"].as_array().unwrap().iter().find(|item|item["name"]=="energy").unwrap();
+        assert_eq!(energy["value"],400.0);
+        assert!(energy["substitution"].as_str().unwrap().contains("→ J"));
+        assert!(!energy["dimensions"].as_str().unwrap().contains("0.5"));
+        let sum: f64=energy["shares"].as_array().unwrap().iter().map(|s|s[1].as_f64().unwrap()).sum();
+        assert!((sum-100.0).abs()<1e-9);
+        assert!(page.contains("±1 u"));
+    }
+    let output=Command::new(get_phs_bin()).args(["q = 4 m","--html","--theme","unknown","--no-open"]).output().unwrap();
+    assert_eq!(output.status.code(),Some(2));
+}

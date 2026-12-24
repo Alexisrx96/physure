@@ -1,0 +1,31 @@
+# @title: Energy balance during free fall
+# @abstract: Compare potential energy lost with kinetic energy gained. Estimate the travel distance independently by sampling velocity at the start of each time interval.
+# @assumption: Gravity is uniform. The object starts at rest and air resistance is negligible.
+# @highlight: distance speed balance
+# @slider: gravity 1 25 0.01
+# @slider: elapsed 0.1 5 0.1
+# @slider: mass 1 10 0.1
+
+use * from plot
+mass = 2 kg
+gravity = 9.81 m/s^2
+elapsed = 2 s
+
+"Both energies use the same initial state. The difference should vanish within floating-point rounding."
+speed = gravity * elapsed
+distance = gravity * elapsed^2 / 2
+lost = mass * gravity * distance => J
+gained = mass * speed^2 / 2 => J
+balance = lost - gained => J
+
+"For constant acceleration the left-endpoint sum is the sum of the integers from zero through n minus one, multiplied by acceleration and the square of the time step."
+fn estimate(n) = gravity * (elapsed / n)^2 * (n * (n - 1) / 2)
+coarse_error = distance - estimate(10)
+fine_error = distance - estimate(20)
+ratio = fine_error / coarse_error
+plot(vector(5, 10, 20, 40, 80), vector(distance - estimate(5), coarse_error, fine_error, distance - estimate(40), distance - estimate(80)), "Distance error by interval count")
+
+# @reference: distance 19.62 1e-10 m
+# @reference: balance 0 1e-10 J
+# @reference: ratio 0.5 1e-10
+# @cite: The exact displacement is the integral of v(t) = gt. For this linear integrand doubling the number of intervals halves the left-endpoint error.
